@@ -29,6 +29,14 @@ const writer = document.querySelector('#writer')
 if (writer) {
   const saved = document.querySelector('#saved')
   const preview = document.querySelector('#preview')
+  const cacheKey = 'folio-write-' + writer.elements.workspace.value
+  const fields = ['title','body','summary','cover','category']
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(cacheKey))
+    if (cached && confirm('恢复此窗口尚未同步的草稿吗？')) {
+      fields.forEach(key => writer.elements[key].value = cached[key])
+    }
+  } catch {}
   let timer, dirty = false, generation = 0, saving = Promise.resolve()
   const send = async path => {
     const response = await fetch(path, {method:'POST',body:new FormData(writer)})
@@ -50,6 +58,8 @@ if (writer) {
   }
   writer.addEventListener('input', () => {
     dirty = true
+    try { sessionStorage.setItem(cacheKey, JSON.stringify(Object.fromEntries(
+      fields.map(key => [key,writer.elements[key].value])))) } catch {}
     const current = ++generation
     clearTimeout(timer)
     saved.textContent = '正在编辑…'
@@ -61,6 +71,7 @@ if (writer) {
           await send('/write/autosave/' + writer.dataset.slot)
           if (current === generation) {
             dirty = false
+            sessionStorage.removeItem(cacheKey)
             saved.textContent = '已自动保存 · ' + new Date().toLocaleTimeString()
           }
         } catch { saved.textContent = '自动保存失败，请手动保存' }

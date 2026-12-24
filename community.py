@@ -186,20 +186,31 @@ def password():
 def profile():
     if not g.actor:
         return redirect("/signin")
-    notices = rows("""SELECT v.*,n.seen,p.title FROM inbox n
+    page = min(100000,max(1,request.args.get("page",1,type=int)))
+    mine_page = min(100000,max(1,request.args.get("mine",1,type=int)))
+    kind = request.args.get("kind","all")
+    if kind not in {"all","reply","alert"}:
+        abort(400)
+    messages = rows("""SELECT * FROM (
+        SELECT v.id,'reply' AS kind,n.seen,v.created AS stamp,v.author AS sender,
+               p.title,v.content AS message,'' AS link FROM inbox n
         JOIN visible_comments v ON v.id=n.comment_id LEFT JOIN posts p ON v.post_id=p.id
-        WHERE recipient=? ORDER BY n.seen,n.comment_id DESC LIMIT 50""", g.actor)
+        WHERE recipient=?
+        UNION ALL
+        SELECT id,'alert',seen,stamp,'',NULL,message,link FROM alerts WHERE member_id=?
+        ) AS messages WHERE (?='all' OR kind=?) ORDER BY stamp DESC,id DESC,kind LIMIT 21 OFFSET ?""",
+        g.actor,g.member["id"] if g.member else 0,kind,kind,(page-1)*20)
     mine = rows("""SELECT c.*,p.title,v.id AS visible FROM comments c
         LEFT JOIN posts p ON c.post_id=p.id LEFT JOIN visible_comments v ON c.id=v.id
         WHERE (c.post_id IS NULL OR p.published=1)
-        AND (c.member_id=? OR (c.blogger=1 AND ?=1)) ORDER BY c.id DESC LIMIT 50""",
-                g.member["id"] if g.member else None, int(g.editor))
+        AND (c.member_id=? OR (c.blogger=1 AND ?=1)) ORDER BY c.id DESC LIMIT 21 OFFSET ?""",
+                g.member["id"] if g.member else None, int(g.editor),(mine_page-1)*20)
     profile = one("SELECT bio FROM profiles WHERE member_id=?",g.member["id"]) if g.member else None
     favorites = rows("""SELECT p.id,p.title FROM posts p JOIN favorites f ON p.id=f.post_id
         WHERE f.member_id=? AND p.published=1 ORDER BY p.id DESC""",g.member["id"]) if g.member else []
-    return render_template("profile.html", mine=mine, notices=notices,profile=profile,favorites=favorites,
-                           alerts=rows("SELECT * FROM alerts WHERE member_id=? ORDER BY id DESC LIMIT 50",
-                                       g.member["id"]) if g.member else [])
+    return render_template("profile.html", mine=mine[:20],more_mine=len(mine)>20,mine_page=mine_page,
+                           messages=messages[:20], more=len(messages)>20,page=page,kind=kind,
+                           profile=profile,favorites=favorites)
 
 
 @social.post("/me/read")
@@ -207,10 +218,16 @@ def mark_read():
     if not g.actor:
         abort(403)
     with g.db:
-        g.db.execute("UPDATE inbox SET seen=1 WHERE recipient=?", (g.actor,))
-        if g.member:
-            g.db.execute("UPDATE alerts SET seen=1 WHERE member_id=?",(g.member["id"],))
-    return redirect("/me")
+        for key in request.form.getlist("message")[:20]:
+            kind,_,number = key.partition("-")
+            if not number.isdecimal() or len(number)>15:
+                abort(400)
+            if kind=="reply":
+                g.db.execute("UPDATE inbox SET seen=1 WHERE recipient=? AND comment_id=?", (g.actor,int(number)))
+            elif kind=="alert" and g.member:
+                g.db.execute("UPDATE alerts SET seen=1 WHERE member_id=? AND id=?",(g.member["id"],int(number)))
+    return redirect(url_for("social.profile",page=request.form.get("page",1,type=int),
+                            kind=request.form.get("kind","all"),_anchor="messages"))
 
 
 def comment_rows(condition, args, direction, limit, offset):

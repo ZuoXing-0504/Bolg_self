@@ -112,3 +112,12 @@ class CommunityTests(unittest.TestCase):
         self.assertIn("林 关注了你",self.member.get("/me").text)
         self.post(self.guest,"/people/1/follow",action="unfollow")
         self.assertNotIn("今天出门了",self.guest.get("/square?feed=following").text)
+
+
+    def test_message_pages(self):
+        with self.db:
+            self.db.executemany("INSERT INTO alerts(member_id,stamp,message,link) VALUES(1,'2026',?,'/me')",
+                                [(f"notice-{i:03}",) for i in range(55)])
+        self.assertIn("notice-000",self.member.get("/me?page=3").text)
+        self.post(self.member,"/me/read",message=[f"alert-{i}" for i in range(36,56)])
+        self.assertEqual(self.db.execute("SELECT sum(seen) FROM alerts").fetchone()[0],20)

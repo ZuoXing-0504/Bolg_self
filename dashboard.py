@@ -54,6 +54,7 @@ def logs():
 REFERENCED = """EXISTS(SELECT 1 FROM posts WHERE instr(body,'/media/'||images.key)>0)
     OR EXISTS(SELECT 1 FROM revisions WHERE instr(body,'/media/'||images.key)>0)
     OR EXISTS(SELECT 1 FROM autosaves WHERE instr(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM workspaces WHERE instr(body,'/media/'||images.key)>0)
     OR EXISTS(SELECT 1 FROM site WHERE instr(bio,'/media/'||images.key)>0)"""
 
 

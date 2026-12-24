@@ -6,6 +6,7 @@ import mail_signup
 import user_admin
 import dashboard
 import network
+import upgrades
 
 
 def connect(path):
@@ -50,6 +51,7 @@ def initialize(path):
             user_admin.initialize(db)
             db.executescript(dashboard.SCHEMA)
             db.executescript(network.SCHEMA)
+            upgrades.upgrade(db)
             if not db.execute("SELECT 1 FROM site").fetchone():
                 db.execute("INSERT INTO site VALUES (1,?,?,?)", SITE)
                 db.executemany("""INSERT INTO posts

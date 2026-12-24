@@ -117,6 +117,9 @@ def database(url):
             for sql in network.SCHEMA.replace("INTEGER PRIMARY KEY AUTOINCREMENT","SERIAL PRIMARY KEY").split(";"):
                 if sql.strip():
                     conn.exec_driver_sql(sql)
+    import upgrades
+    with pool.begin() as conn:
+        upgrades.upgrade(conn,postgres=True)
     return lambda: Connection(pool)
 
 

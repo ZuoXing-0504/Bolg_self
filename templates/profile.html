@@ -17,17 +17,26 @@
 <h2>我的收藏</h2>
 {% for p in favorites %}<a class="row" href="/post/{{ p.id }}">{{ p.title }}</a>{% else %}<p class="quiet">还没有收藏文章。</p>{% endfor %}
 {% endif %}
-<div class="split"><h2>消息中心</h2>
-{% if g.unread %}<form method="post" action="/me/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">全部已读</button></form>{% endif %}</div>
-{% for a in alerts %}<a class="record" href="{{ a.link }}"><small>{{ a.stamp[:10] }} {{ '未读' if not a.seen }}</small><p>{{ a.message }}</p></a>{% endfor %}
-{% for n in notices %}
-<a class="record" href="/comments/{{ n.id }}"><small>{% if not n.seen %}<b>未读 · </b>{% endif %}{{ n.author }} 在{{ n.title or '留言板' }}回复了你 · {{ n.created[:10] }}</small><p>{{ n.content }}</p></a>
-{% endfor %}{% if not alerts and not notices %}<p class="quiet">暂无消息。</p>{% endif %}
-<h2>我的发言</h2>
+<h2 id="messages">消息中心</h2>
+<div class="categories">{% for k,label in [('all','全部'),('reply','回复'),('alert','动态与通知')] %}
+<a class="{{ 'on' if k==kind }}" href="?kind={{ k }}#messages">{{ label }}</a>{% endfor %}</div>
+{% macro read(items,label) %}
+<form method="post" action="/me/read"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="page" value="{{ page }}"><input type="hidden" name="kind" value="{{ kind }}">
+{% for m in items %}<input type="hidden" name="message" value="{{ m.kind }}-{{ m.id }}">{% endfor %}
+<button class="ghost">{{ label }}</button></form>{% endmacro %}
+{% if messages|rejectattr("seen")|list %}{{ read(messages,"本页已读") }}{% endif %}
+{% for m in messages %}<div class="record">
+<a href="{{ '/comments/' ~ m.id if m.kind=='reply' else m.link }}"><small>{% if not m.seen %}<b>未读 · </b>{% endif %}{{ m.stamp[:10] }} {% if m.kind=='reply' %}{{ m.sender }} 在{{ m.title or '留言板' }}回复了你{% endif %}</small><p>{{ m.message }}</p></a>
+{% if not m.seen %}{{ read([m],"标为已读") }}{% endif %}</div>
+{% else %}<p class="quiet">暂无消息。</p>{% endfor %}
+<div class="pager">{% if page>1 %}<a href="?kind={{ kind }}&page={{ page-1 }}#messages">上一页</a>{% endif %}{% if more %}<a href="?kind={{ kind }}&page={{ page+1 }}#messages">下一页</a>{% endif %}</div>
+<h2 id="mine">我的发言</h2>
 {% for c in mine %}
 <div class="record"><small>{{ c.title or '留言板' }} · {{ c.created[:10] }} · {% if c.visible %}<a class="back" href="/comments/{{ c.id }}">查看对话 ↗</a>{% elif c.state=='pending' %}待审核{% else %}已隐藏{% endif %}</small><p>{{ c.content }}</p></div>
 {% else %}<a class="back" href="/guestbook">去留言板写一条留言</a>{% endfor %}
 {% if g.member %}
+<div class="pager">{% if mine_page>1 %}<a href="?mine={{ mine_page-1 }}#mine">上一页</a>{% endif %}{% if more_mine %}<a href="?mine={{ mine_page+1 }}#mine">下一页</a>{% endif %}</div>
 <details class="settings"><summary>修改密码</summary>
 <form method="post" action="/me/password"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% for field,title in [('current','当前密码'),('password','新密码'),('repeat','确认新密码')] %}

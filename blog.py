@@ -1,4 +1,5 @@
 import argparse
+import re
 import os
 import secrets
 import storage
@@ -21,6 +22,18 @@ import accounts
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
 
+
+
+def database_url():
+    url = os.getenv("FOLIO_DATABASE_URL")
+    config = Path("/etc/folio.env")
+    if not url and config.is_file() and ROOT == Path("/opt/folio"):
+        for line in config.read_text().splitlines():
+            if line.startswith("FOLIO_DATABASE_URL="):
+                url = line.split("=",1)[1].strip().strip(chr(34)).strip(chr(39))
+        if not url:
+            raise RuntimeError("请明确指定 FOLIO_DATABASE_URL，避免误用本地数据库")
+    return url
 
 
 def now():
@@ -297,14 +310,34 @@ def register_editor(app, find_post):
             g.db.execute("UPDATE posts SET trashed=NULL WHERE id=? AND trashed IS NOT NULL",(pid,))
         return redirect(url_for("write",pid=pid))
 
+    @app.get("/studio/backups")
+    def backup_history():
+        folder = ROOT/"backups"
+        items = [(f.name,round(f.stat().st_size/1048576,2)) for f in folder.glob("daily-*")
+                 if f.suffix in {".dump",".sqlite3"}]
+        return render_template("backups.html",items=sorted(items,reverse=True),
+                               failed=(folder/"failed").exists())
+
     @app.post("/write/preview")
     def preview():
         return {"html":markdown.render(request.form["body"])}
 
     @app.post("/write/autosave/<int:slot>")
     def autosave(slot):
-        if slot:
-            find_post(slot)
+        token = request.form.get("workspace","")
+        if token:
+            if not re.fullmatch("[a-f0-9]{32}",token):
+                abort(400)
+            values = [request.form[k] for k in ("title","category","summary","body","cover")]
+            with g.db:
+                g.db.execute("""INSERT INTO workspaces VALUES(?,?,?,?,?,?,?,?)
+                    ON CONFLICT(token) DO UPDATE SET title=excluded.title,category=excluded.category,
+                    summary=excluded.summary,body=excluded.body,cover=excluded.cover,saved=excluded.saved""",
+                    (token,slot,*values,now()))
+            return {"ok":True}
+        if not slot:
+            abort(400)
+        find_post(slot)
         fields = [request.form[key] for key in ("title","category","summary","body","cover")]
         with g.db:
             g.db.execute("""INSERT INTO autosaves(slot,title,category,summary,body,cover,saved)
@@ -321,12 +354,18 @@ def register_editor(app, find_post):
             autosaved = g.db.execute("SELECT * FROM autosaves WHERE slot=?", (pid or 0,)).fetchone()
             history = g.db.execute("SELECT id,saved,title FROM revisions WHERE post_id=? ORDER BY id DESC",(pid,)).fetchall()
             draft = post
-            if request.args.get("recover") and autosaved:
+            saved = g.db.execute("SELECT token,title,saved FROM workspaces WHERE pid=? ORDER BY saved DESC",(pid or 0,)).fetchall()
+            token = request.args.get("workspace")
+            if token:
+                draft = g.db.execute("SELECT * FROM workspaces WHERE token=? AND pid=?", (token,pid or 0)).fetchone()
+                if not draft:
+                    abort(404)
+            elif request.args.get("recover") and autosaved:
                 draft = autosaved
             elif request.args.get("rev"):
                 draft = g.db.execute("SELECT * FROM revisions WHERE post_id=? AND id=?",
                                      (pid,request.args["rev"])).fetchone() or post
-            return render_template("write.html",post=post, draft=draft, history=history, autosaved=autosaved)
+            return render_template("write.html",post=post, draft=draft, history=history, autosaved=autosaved,saved=saved,workspace=token or secrets.token_hex(16))
         f = request.form
         if f.get("action") == "delete" and post:
             with g.db:
@@ -337,9 +376,16 @@ def register_editor(app, find_post):
                   int(f.get("action") == "publish"), f["cover"])
         if not fields[0] or not fields[3]:
             abort(400)
-        stamp = now()
+        stamp = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="microseconds")
         with g.db:
-            g.db.execute("DELETE FROM autosaves WHERE slot=?", (pid or 0,))
+            g.db.execute("BEGIN IMMEDIATE")
+            if pid and f.get("base") and not g.db.execute(
+                    "SELECT 1 FROM posts WHERE id=? AND updated_at=?", (pid,f["base"])).fetchone():
+                return "文章已在其他窗口更新，为避免覆盖，请返回复制修改内容后刷新。",409
+            if f.get("workspace"):
+                g.db.execute("DELETE FROM workspaces WHERE token=? AND pid=?",(f["workspace"],pid or 0))
+            else:
+                g.db.execute("DELETE FROM autosaves WHERE slot=?", (pid or 0,))
             if post:
                 g.db.execute("""INSERT INTO revisions(post_id,title,category,summary,body,cover,saved)
                     SELECT id,title,category,summary,body,cover,updated_at FROM posts WHERE id=?""", (pid,))
@@ -376,20 +422,20 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int)
     args = parser.parse_args()
     if args.mode == "backup":
-        print(backup(url=os.getenv("FOLIO_DATABASE_URL")))
+        print(backup(url=database_url()))
     elif args.mode == "reset":
         from getpass import getpass
         password = getpass("New temporary password: ")
         if len(password) < 12 or password != getpass("Confirm: "):
             parser.error("Require matching passwords of at least 12 characters")
-        db = storage.backend(DATABASE,os.getenv("FOLIO_DATABASE_URL"))()
+        db = storage.backend(DATABASE,database_url())()
         set_password(db, generate_password_hash(password))
         db.close()
     else:
         edit = args.mode == "local"
         port = args.port or (8765 if edit else 8080)
         print(f"http://127.0.0.1:{port}/", flush=True)
-        serve(create_app(editor=edit, web=args.mode == "web",url=os.getenv("FOLIO_DATABASE_URL")),
+        serve(create_app(editor=edit, web=args.mode == "web",url=database_url()),
               host=args.host if args.mode == "public" else "127.0.0.1",
               port=port, threads=3, url_scheme="https" if args.mode == "web" else "http",
               max_request_body_size=5 * 1024 * 1024)

@@ -2,9 +2,12 @@
 {% block content %}<main class="page"><a class="back" href="/studio">← 写作台</a>
 <h1>{{ '编辑文章' if post else '写文章' }}</h1>
 {% if autosaved %}<p class="notice">有自动保存的内容 · {{ autosaved.saved[:16] }} <a class="back" href="?recover=1">载入</a></p>{% endif %}
+{% if saved %}<details class="settings"><summary>自动草稿 · {{ saved|length }}</summary>{% for d in saved %}<a class="row" href="?workspace={{ d.token }}">{{ d.title or '未命名' }} · {{ d.saved[:19]|replace('T',' ') }}</a>{% endfor %}</details>{% endif %}
 {% if history %}<details><summary>历史版本 · 载入后手动保存才会生效</summary>
 {% for v in history %}<a class="row" href="?rev={{ v.id }}">{{ v.saved[:16] }}　{{ v.title }}</a>{% endfor %}</details>{% endif %}
 <form method="post" id="writer" data-slot="{{ post.id if post else 0 }}">
+<input type="hidden" name="workspace" value="{{ workspace }}">
+<input type="hidden" name="base" value="{{ post.updated_at if post else '' }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label>标题<input name="title" value="{{ draft.title or '' }}" required maxlength="120"></label>
 <label>分类<input name="category" value="{{ draft.category or '随笔' }}" maxlength="18"></label>

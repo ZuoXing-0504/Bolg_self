@@ -1,0 +1,5 @@
+{% extends "panel.html" %}
+{% block content %}<main class="page"><h1>自动备份记录</h1>
+{% if failed %}<p role="alert" class="notice">上次自动备份失败，请检查系统日志。</p>{% endif %}
+<p class="quiet">每日 03:15 执行。原生数据库备份含账号资料，仅供服务器管理员恢复。</p>
+{% for file,size in items %}<div class="row">{{ file }} · {{ size }} MB</div>{% else %}<p>暂无记录</p>{% endfor %}</main>{% endblock %}

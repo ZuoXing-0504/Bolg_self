@@ -73,3 +73,12 @@ class Upgrades(unittest.TestCase):
         self.assertIn("section-1",html)
         self.assertIn("<span",html)
         self.assertEqual(len(toc),1)
+
+
+    def test_draft_slots(self):
+        data=dict(title="one",body="A",category="a",summary="a",cover="lake")
+        for token in ["a"*32,"b"*32]:
+            self.assertTrue(self.post("/write/autosave/0",workspace=token,**data).json["ok"])
+        self.post("/write",workspace="a"*32,action="draft",**data)
+        self.assertEqual(self.db.execute("SELECT token FROM workspaces").fetchone()[0],"b"*32)
+        self.assertEqual(self.post("/write/1",base="old",**data).status_code,409)
