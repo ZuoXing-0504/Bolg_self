@@ -40,7 +40,7 @@ def index():
     if status is None:
         abort(400)
     where = """FROM members m WHERE (:status=-1 OR disabled=:status) AND
-        (instr(lower(m.name),lower(:q)) OR instr(lower(m.email),lower(:q))
+        (instr(lower(m.name),lower(:q))>0 OR instr(lower(m.email),lower(:q))>0
          OR CAST(m.id AS TEXT)=:q)"""
     params = dict(q=query, status=status)
     total = g.db.execute("SELECT count(*) " + where, params).fetchone()[0]

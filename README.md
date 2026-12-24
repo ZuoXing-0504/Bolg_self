@@ -6,7 +6,7 @@
 
 部署后访问站点的 /admin，也可从首页底部进入管理登录。账号为 admin。通过下文的 reset 命令设置初始密码。第一次登录时再次填写初始密码，设置至少 12 位的新密码。请使用独立密码并保存在密码管理器中。
 
-手机和电脑都可以登录。登录后可编辑站点名称、简介、关于页，写 Markdown、上传小于 5 MB 的图片、保存草稿、发布和删除文章。手动保存后再离开页面。退出和改密会让其他设备上的旧登录状态失效。服务重启后请重新登录。
+手机和电脑都可以登录。登录后可编辑站点名称、简介、关于页，写 Markdown、上传小于 5 MB 的图片、保存草稿、发布和删除文章。手动保存后再离开页面。退出和改密会让其他设备上的旧登录状态失效。服务重启后会继续使用原会话密钥。
 
 ## 用户管理
 
@@ -97,3 +97,15 @@ systemctl enable --now folio-renew.timer
 ## V1.5 阅读
 
 导航栏切换深浅色。文章自动生成目录、阅读时长和语法高亮。RSS 路径 /feed.xml，站点地图 /sitemap.xml。只收录已发布文章。
+
+## V2.0 PostgreSQL 迁移
+
+默认使用 SQLite。数据库访问和旧库升级位于 storage.py，PostgreSQL 使用 SQLAlchemy Core 和 Psycopg 3，连接池为 3 个常驻连接和 1 个额外连接。
+
+1. 推荐 Python 3.12 或 3.13，SQLite 3.39 及以上。安装 requirements.txt。暂停写入，用 python blog.py backup 取得最新完整 SQLite 快照，保留独立副本。
+2. 准备独立空库。通过环境变量 FOLIO_DATABASE_URL 设置连接，例如 postgresql+psycopg://folio@127.0.0.1/folio，使用 PostgreSQL 的密码文件或受保护的环境配置。数据库用户需要创建表、视图、索引和函数的权限。
+3. 执行 python postgres_store.py 备份文件路径。迁移器在副本上升级结构，在单个事务中建表、复制数据、校准序列并逐表核对数量。目标非空时拒绝执行。仅使用来自可信环境的博客快照。
+4. 在同一环境启动 python blog.py web。systemd 读取 /etc/folio.env，手动维护命令也要使用相同环境。后台下载的快照排除了管理员，需要执行 python blog.py reset。检查文章、图片、账号、评论、写入及重新导出。现有自动备份和手动备份继续生成可移植 SQLite 文件。原生 PostgreSQL 备份可另用 pg_dump。
+5. 在开放写入前可撤销 FOLIO_DATABASE_URL 回到原库。若切换后已写入新数据，请先用新库生成最新完整快照并验证，切勿直接切回旧文件。
+
+测试使用 python -m unittest -v。设置 FOLIO_TEST_URL 后会额外导入一个测试库，须提供全新的专用空库。

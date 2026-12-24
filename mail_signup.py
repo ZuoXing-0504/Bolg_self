@@ -145,7 +145,7 @@ def send_code():
         db.execute("INSERT INTO mail_events VALUES(?,?)", (recipient, now))
         if bool(db.execute("SELECT 1 FROM members WHERE email=?", (address,)).fetchone()) != reset:
             return {"sent": True}
-        db.execute("INSERT OR REPLACE INTO signup_codes(owner,recipient,digest,sent) VALUES(?,?,?,?)",
+        db.execute("INSERT INTO signup_codes(owner,recipient,digest,sent) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET recipient=excluded.recipient,digest=excluded.digest,sent=excluded.sent,attempts=0",
                    (owner, recipient, digest, now))
     try:
         deliver(config, address, code, reset=reset)
@@ -182,7 +182,7 @@ def register(address, name, password, code, reset=False):
                        (generate_password_hash(password),secrets.token_hex(16),address))
             db.execute("DELETE FROM signup_codes WHERE recipient=?",(recipient,))
             return ""
-        if db.execute("SELECT 1 FROM members WHERE name=?", (name,)).fetchone():
+        if db.execute("SELECT 1 FROM members WHERE lower(name)=lower(?)", (name,)).fetchone():
             return "昵称已被使用，请换一个。"
         try:
             db.execute("INSERT INTO members(name,email,password,version) VALUES(?,?,?,?)",

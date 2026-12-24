@@ -4,6 +4,7 @@ After=network.target
 
 [Service]
 User=folio
+EnvironmentFile=-/etc/folio.env
 WorkingDirectory=/opt/folio
 ExecStart=/opt/folio/venv/bin/python -B blog.py web --port 8080
 NoNewPrivileges=true

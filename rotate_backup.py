@@ -21,7 +21,7 @@ def rotate(folder, stamp):
 
 def run():
     os.umask(0o077)
-    file = blog.backup()
+    file = blog.backup(url=os.getenv('FOLIO_DATABASE_URL'))
     stamp = datetime.now()
     daily = file.with_name(stamp.strftime("daily-%Y%m%d.sqlite3"))
     file.replace(daily)

@@ -1,7 +1,8 @@
 import argparse
 import os
 import secrets
-import sqlite3
+import storage
+from storage import initialize, connect
 import tempfile
 from datetime import datetime, timezone, timedelta
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -26,58 +27,6 @@ def now():
     return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
 
 
-def connect(path):
-    conn = sqlite3.connect(path, timeout=8)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
-
-
-def initialize(path):
-    from sample import SITE, POSTS
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = connect(path)
-    try:
-        with db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS site (
-                    id INTEGER PRIMARY KEY, name TEXT, subtitle TEXT, bio TEXT);
-                CREATE TABLE IF NOT EXISTS posts (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, category TEXT,
-                    summary TEXT, body TEXT, published INTEGER, created TEXT, cover TEXT);
-                CREATE TABLE IF NOT EXISTS images (
-                    key TEXT PRIMARY KEY, mime TEXT, content BLOB);
-                CREATE TABLE IF NOT EXISTS admin (
-                    id INTEGER PRIMARY KEY CHECK (id=1), password TEXT NOT NULL,
-                    version TEXT NOT NULL, initial INTEGER NOT NULL);
-            """)
-            columns = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
-            for col in ("published_at", "updated_at", "trashed"):
-                if col not in columns:
-                    db.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT")
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS revisions (
-                  id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
-                  title TEXT, category TEXT, summary TEXT, body TEXT, cover TEXT, saved TEXT);
-                CREATE TABLE IF NOT EXISTS autosaves (
-                  slot INTEGER PRIMARY KEY, title TEXT, category TEXT, summary TEXT, body TEXT, cover TEXT, saved TEXT);
-            """)
-            db.executescript(community.SCHEMA)
-            mail_signup.initialize(db)
-            user_admin.initialize(db)
-            db.executescript(dashboard.SCHEMA)
-            if not db.execute("SELECT 1 FROM site").fetchone():
-                db.execute("INSERT INTO site VALUES (1,?,?,?)", SITE)
-                db.executemany("""INSERT INTO posts
-                    (title,category,summary,body,published,created,cover)
-                    VALUES (?,?,?,?,1,?,?)""", POSTS)
-            db.execute("UPDATE posts SET published_at=created WHERE published=1 AND published_at IS NULL")
-            db.execute("UPDATE posts SET updated_at=created WHERE updated_at IS NULL")
-    finally:
-        db.close()
-
-
 def session_key(path):
     keyfile = Path(path).with_suffix(".session-key")
     if not keyfile.exists():
@@ -95,13 +44,13 @@ def session_key(path):
     return key
 
 
-def backup(path=DATABASE):
-    if not path.is_file():
+def backup(path=DATABASE, url=None):
+    if not url and not path.is_file():
         raise FileNotFoundError(path)
     folder = ROOT / "backups"
     folder.mkdir(exist_ok=True)
     output = folder / datetime.now().strftime("blog-%Y%m%d-%H%M%S-%f.sqlite3")
-    src, dest = connect(path), connect(output)
+    src, dest = storage.backend(path,url)() if url else connect(path), connect(output)
     try:
         src.backup(dest)
         if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
@@ -114,12 +63,12 @@ def backup(path=DATABASE):
 
 def set_password(db, encoded, initial=True):
     with db:
-        db.execute("INSERT OR REPLACE INTO admin VALUES(1,?,?,?)",
+        db.execute("INSERT INTO admin VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET password=excluded.password,version=excluded.version,initial=excluded.initial",
                    (encoded, secrets.token_hex(24), int(initial)))
 
 
-def create_app(path=DATABASE, editor=False, web=False):
-    initialize(path)
+def create_app(path=DATABASE, editor=False, web=False, url=None):
+    open_db = storage.backend(path,url)
     app = Flask(__name__)
     reading.discovery(app)
     app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
@@ -137,7 +86,7 @@ def create_app(path=DATABASE, editor=False, web=False):
             abort(403)
         if request.endpoint == "static":
             return
-        g.db = connect(path)
+        g.db = open_db()
         g.editor = editor
         if web:
             g.account = g.db.execute("SELECT * FROM admin WHERE id=1").fetchone()
@@ -399,7 +348,7 @@ def register_editor(app, find_post):
             else:
                 pid = g.db.execute("""INSERT INTO posts
                     (title,category,summary,body,published,cover,created,updated_at,published_at)
-                    VALUES (?,?,?,?,?,?,?,?,?)""", (*fields, stamp, stamp, stamp if fields[4] else None)).lastrowid
+                    VALUES (?,?,?,?,?,?,?,?,?) RETURNING id""", (*fields, stamp, stamp, stamp if fields[4] else None)).fetchone()[0]
         return redirect(url_for("article", pid=pid))
 
     @app.post("/upload")
@@ -426,21 +375,20 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int)
     args = parser.parse_args()
     if args.mode == "backup":
-        print(backup())
+        print(backup(url=os.getenv("FOLIO_DATABASE_URL")))
     elif args.mode == "reset":
         from getpass import getpass
         password = getpass("New temporary password: ")
         if len(password) < 12 or password != getpass("Confirm: "):
             parser.error("Require matching passwords of at least 12 characters")
-        initialize(DATABASE)
-        db = connect(DATABASE)
+        db = storage.backend(DATABASE,os.getenv("FOLIO_DATABASE_URL"))()
         set_password(db, generate_password_hash(password))
         db.close()
     else:
         edit = args.mode == "local"
         port = args.port or (8765 if edit else 8080)
         print(f"http://127.0.0.1:{port}/", flush=True)
-        serve(create_app(editor=edit, web=args.mode == "web"),
+        serve(create_app(editor=edit, web=args.mode == "web",url=os.getenv("FOLIO_DATABASE_URL")),
               host=args.host if args.mode == "public" else "127.0.0.1",
               port=port, threads=3, url_scheme="https" if args.mode == "web" else "http",
               max_request_body_size=5 * 1024 * 1024)

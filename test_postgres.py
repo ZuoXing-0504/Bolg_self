@@ -1,0 +1,61 @@
+"""Integration tests require a new empty PostgreSQL database per run."""
+import os
+import re
+import tempfile
+import unittest
+from pathlib import Path
+import blog
+import postgres_store
+
+
+@unittest.skipUnless(os.getenv("FOLIO_TEST_URL"),"requires an isolated PostgreSQL database")
+class Migration(unittest.TestCase):
+    def test_roundtrip(self):
+        url = os.environ["FOLIO_TEST_URL"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"source.db"
+            blog.initialize(path)
+            db = blog.connect(path)
+            password = "local-only-demo-pass"
+            hashed = blog.generate_password_hash(password)
+            blog.set_password(db,hashed,False)
+            with db:
+                db.execute("INSERT INTO members(name,password,version) VALUES(?,?,?)",("小林",hashed,"test"))
+                db.execute("INSERT INTO images VALUES(?,?,?)",("demo","image/jpeg",b"pngdata"))
+                db.execute("INSERT INTO comments(post_id,author,blogger,content,created,state) VALUES(1,'小林',0,'首发','2026-10-10','live')")
+            db.close()
+            counts = postgres_store.import_sqlite(path,url)
+            self.assertEqual(counts["posts"],3)
+            with self.assertRaises(RuntimeError):
+                postgres_store.import_sqlite(path,url)
+            app = blog.create_app(path,web=True,url=url)
+            app.testing = True
+            client = app.test_client()
+            def post(link,**fields):
+                page = client.get("/guestbook")
+                token = re.search('data-token="(.*?)"',page.text)[1]
+                return client.post(link,data=dict(csrf=token,**fields))
+            for link in ("/","/feed.xml","/sitemap.xml","/about","/archive","/post/1","/guestbook"):
+                self.assertEqual(client.get(link).status_code,200)
+            self.assertEqual(post("/signin",name="小林",password=password).location,"/me")
+            self.assertTrue(post("/favorite/1").location)
+            self.assertTrue(post("/comments",post=1,reply=1,content="你好").location)
+            self.assertTrue(post("/comments/2/like").json["liked"])
+            self.assertEqual(client.get("/me").status_code,200)
+            post("/signout")
+            post("/admin/login",username="admin",password=password)
+            for link in ("/studio","/studio/files","/admin/users","/admin/comments","/admin/users/1"):
+                self.assertEqual(client.get(link).status_code,200)
+            self.assertEqual(post("/write",title="new",category="a",summary="s",body="content",
+                                  action="publish",cover="lake").location,"/post/4")
+            response = post("/admin/backup")
+            dest = Path(folder)/"back.db"
+            dest.write_bytes(response.data)
+            response.close()
+            db = blog.connect(dest)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0],"ok")
+            self.assertEqual(db.execute("SELECT count(*) FROM posts").fetchone()[0],4)
+            self.assertEqual(db.execute("SELECT content FROM images").fetchone()[0],b"pngdata")
+            self.assertEqual(db.execute("SELECT count(*) FROM admin").fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT count(*) FROM comments").fetchone()[0],2)
+            db.close()

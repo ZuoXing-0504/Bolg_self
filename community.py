@@ -131,7 +131,7 @@ def signin():
             error = mail_signup.register(address, name, password, request.form.get("code","").strip())
         if not error:
             member = (one("SELECT * FROM members WHERE email=?", address) if address
-                      else one("SELECT * FROM members WHERE name=? AND email IS NULL", name))
+                      else one("SELECT * FROM members WHERE lower(name)=lower(?) AND email IS NULL", name))
             if member and (signup or check_password_hash(member["password"], password)):
                 if member["disabled"]:
                     return render_template("member_login.html", signup=False, name=raw,
@@ -235,16 +235,16 @@ def discussion(pid):
     focus = request.args.get("focus", 0, type=int)
     if not 0 < focus < 2**63:
         focus = 0
-    selected = one("SELECT coalesce(root_id,id) FROM visible_comments WHERE post_id IS ? AND id=?",
+    selected = one("SELECT coalesce(root_id,id) FROM visible_comments WHERE post_id IS NOT DISTINCT FROM ? AND id=?",
                    pid, focus) if focus else None
     if selected:
         page = 1 + one("""SELECT count(*) FROM visible_comments
-            WHERE post_id IS ? AND root_id IS NULL AND id>?""", pid, selected[0])[0] // PAGE
+            WHERE post_id IS NOT DISTINCT FROM ? AND root_id IS NULL AND id>?""", pid, selected[0])[0] // PAGE
     total, roots = one("""SELECT count(*),count(*) FILTER(WHERE root_id IS NULL)
-        FROM visible_comments WHERE post_id IS ?""", pid)
+        FROM visible_comments WHERE post_id IS NOT DISTINCT FROM ?""", pid)
     pages = max(1, (roots + PAGE - 1) // PAGE)
     page = min(page, pages)
-    top = comment_rows("c.post_id IS ? AND c.root_id IS NULL", (pid,), "DESC", PAGE, (page-1)*PAGE)
+    top = comment_rows("c.post_id IS NOT DISTINCT FROM ? AND c.root_id IS NULL", (pid,), "DESC", PAGE, (page-1)*PAGE)
     threads = {}
     for root in top:
         start = 0
@@ -290,7 +290,7 @@ def notify(cid):
         return
     owner, blogger, sender, by_blog = reply
     if (blogger and not by_blog) or (owner and owner != sender):
-        g.db.execute("INSERT OR IGNORE INTO inbox(comment_id,recipient) VALUES(?,?)",
+        g.db.execute("INSERT INTO inbox(comment_id,recipient) VALUES(?,?) ON CONFLICT DO NOTHING",
                      (cid, "admin" if blogger else f"m{owner}"))
 
 
@@ -322,26 +322,26 @@ def publish():
             if not settings["guests"]:
                 return problem("请先登录再发表。")
             author = clean_name(request.form.get("nickname", ""))
-            if not author or one("SELECT 1 FROM members WHERE name=?", author):
+            if not author or one("SELECT 1 FROM members WHERE lower(name)=lower(?)", author):
                 return problem("请换一个游客昵称，使用汉字、字母、数字、下划线或短横线，避开注册名和保留称谓。")
             session["nickname"] = author
         root = None
         if reply:
-            target = one("SELECT * FROM visible_comments WHERE id=? AND post_id IS ?", reply, pid)
+            target = one("SELECT * FROM visible_comments WHERE id=? AND post_id IS NOT DISTINCT FROM ?", reply, pid)
             if not target:
                 return problem("这条评论已不可回复，请刷新后重试。")
             root = target["root_id"] or reply
         now = datetime.now(timezone(timedelta(hours=8)))
-        if one("""SELECT 1 FROM comments WHERE post_id IS ? AND author=? AND content=?
-                AND reply_to_id IS ? AND created>?""", pid, author, body, reply or None,
+        if one("""SELECT 1 FROM comments WHERE post_id IS NOT DISTINCT FROM ? AND author=? AND content=?
+                AND reply_to_id IS NOT DISTINCT FROM ? AND created>?""", pid, author, body, reply or None,
                (now - timedelta(minutes=5)).isoformat(timespec="seconds")):
             return problem("这条内容已提交，请勿重复发送。")
         reason = "" if g.editor else review_reason(author + "\n" + body, settings)
         cid = g.db.execute("""INSERT INTO comments
             (post_id,root_id,reply_to_id,member_id,author,blogger,content,created,state,reason)
-            VALUES(?,?,?,?,?,?,?,?,?,?)""", (pid, root, reply or None,
+            VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id""", (pid, root, reply or None,
                 g.member["id"] if g.member else None, author, int(g.editor), body,
-                now.isoformat(timespec="seconds"), "pending" if reason else "live", reason)).lastrowid
+                now.isoformat(timespec="seconds"), "pending" if reason else "live", reason)).fetchone()[0]
         if not reason:
             notify(cid)
     if reason:
@@ -380,7 +380,7 @@ def review():
         with g.db:
             if action == "settings":
                 g.db.execute("""UPDATE discussion_settings SET guests=?,review_all=?,keywords=?
-                    WHERE id=1""", ("guests" in request.form, "all" in request.form,
+                    WHERE id=1""", (int("guests" in request.form), int("all" in request.form),
                                     request.form["keywords"][:3000]))
                 flash("评论设置已保存。")
             elif action in {"live", "hidden"}:
