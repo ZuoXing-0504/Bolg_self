@@ -49,6 +49,10 @@ def initialize(path):
                     id INTEGER PRIMARY KEY CHECK (id=1), password TEXT NOT NULL,
                     version TEXT NOT NULL, initial INTEGER NOT NULL);
             """)
+            columns = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
+            for col in ("published_at", "updated_at"):
+                if col not in columns:
+                    db.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT")
             db.executescript(community.SCHEMA)
             mail_signup.initialize(db)
             user_admin.initialize(db)
@@ -57,8 +61,27 @@ def initialize(path):
                 db.executemany("""INSERT INTO posts
                     (title,category,summary,body,published,created,cover)
                     VALUES (?,?,?,?,1,?,?)""", POSTS)
+            db.execute("UPDATE posts SET published_at=created WHERE published=1 AND published_at IS NULL")
+            db.execute("UPDATE posts SET updated_at=created WHERE updated_at IS NULL")
     finally:
         db.close()
+
+
+def session_key(path):
+    keyfile = Path(path).with_suffix(".session-key")
+    if not keyfile.exists():
+        with tempfile.NamedTemporaryFile(dir=keyfile.parent, delete=False) as tmp:
+            tmp.write(secrets.token_bytes(32))
+        try:
+            os.link(tmp.name, keyfile)
+        except FileExistsError:
+            pass
+        finally:
+            Path(tmp.name).unlink()
+    key = keyfile.read_bytes()
+    if len(key) != 32:
+        raise RuntimeError("会话配置无效")
+    return key
 
 
 def backup(path=DATABASE):
@@ -89,7 +112,7 @@ def create_app(path=DATABASE, editor=False, web=False):
     app = Flask(__name__)
     app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
     app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
-    app.config.update(SECRET_KEY=secrets.token_bytes(32),
+    app.config.update(SECRET_KEY=session_key(path),
                       SESSION_COOKIE_NAME="__Host-folio" if web else "folio_local",
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=web,
                       SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
@@ -152,16 +175,16 @@ def create_app(path=DATABASE, editor=False, web=False):
         category = request.args.get("category", "")
         cats = g.db.execute("""SELECT DISTINCT category FROM posts
             WHERE published=1 ORDER BY category""").fetchall()
-        posts = g.db.execute("""SELECT id,title,category,summary,created,cover FROM posts
+        posts = g.db.execute("""SELECT id,title,category,summary,published_at AS created,cover FROM posts
             WHERE published=1 AND (?='' OR category=?)
             AND instr(lower(title||summary||category||body), lower(?))>0
-            ORDER BY created DESC,id DESC""", (category, category, q)).fetchall()
+            ORDER BY published_at DESC,id DESC""", (category, category, q)).fetchall()
         return render_template("home.html", posts=posts, cats=cats, q=q, category=category)
 
     @app.get("/archive")
     def archive():
-        posts = g.db.execute("""SELECT id,title,category,created FROM posts
-            WHERE published=1 ORDER BY created DESC,id DESC""").fetchall()
+        posts = g.db.execute("""SELECT id,title,category,published_at AS created FROM posts
+            WHERE published=1 ORDER BY published_at DESC,id DESC""").fetchall()
         return render_template("archive.html", posts=posts)
 
     @app.get("/about")
@@ -313,15 +336,16 @@ def register_editor(app, find_post):
                   int(f.get("action") == "publish"), f["cover"])
         if not fields[0] or not fields[3]:
             abort(400)
-        created = post["created"] if post and post["published"] else now()
+        stamp = now()
         with g.db:
             if post:
                 g.db.execute("""UPDATE posts SET title=?,category=?,summary=?,body=?,
-                    published=?,cover=?,created=? WHERE id=?""", (*fields, created, pid))
+                    published=?,cover=?,updated_at=?,published_at=coalesce(published_at,?)
+                    WHERE id=?""", (*fields, stamp, stamp if fields[4] else None, pid))
             else:
                 pid = g.db.execute("""INSERT INTO posts
-                    (title,category,summary,body,published,cover,created)
-                    VALUES (?,?,?,?,?,?,?)""", (*fields, created)).lastrowid
+                    (title,category,summary,body,published,cover,created,updated_at,published_at)
+                    VALUES (?,?,?,?,?,?,?,?,?)""", (*fields, stamp, stamp, stamp if fields[4] else None)).lastrowid
         return redirect(url_for("article", pid=pid))
 
     @app.post("/upload")

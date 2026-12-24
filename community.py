@@ -198,6 +198,29 @@ def mark_read():
     return redirect("/me")
 
 
+def comment_rows(condition, args, direction, limit, offset):
+    return rows(f"""SELECT c.*,t.author AS target,
+        (SELECT count(*) FROM reactions WHERE comment_id=c.id) AS likes,
+        EXISTS(SELECT 1 FROM reactions WHERE comment_id=c.id AND actor=?) AS liked
+        FROM visible_comments c LEFT JOIN visible_comments t ON c.reply_to_id=t.id
+        WHERE {condition} ORDER BY c.id {direction} LIMIT ? OFFSET ?""",
+        identity(), *args, limit, offset)
+
+
+def reply_batch(root, offset):
+    found = comment_rows("c.root_id=?", (root,), "ASC", 5, offset)
+    return dict(root=root, replies=found[:4], start=offset, more=len(found)>4)
+
+
+@social.get("/comments/<int:root>/replies")
+def replies(root):
+    if not one("SELECT 1 FROM visible_comments WHERE id=? AND root_id IS NULL", root):
+        abort(404)
+    start = min(10000000,max(0,request.args.get("start",0,type=int)))
+    allowed = g.actor or one("SELECT guests FROM discussion_settings")[0]
+    return render_template("reply_batch.html", batch=reply_batch(root,start), enabled=allowed)
+
+
 def discussion(pid):
     page = min(1000000, max(1, request.args.get("page", 1, type=int)))
     focus = request.args.get("focus", 0, type=int)
@@ -212,21 +235,14 @@ def discussion(pid):
         FROM visible_comments WHERE post_id IS ?""", pid)
     pages = max(1, (roots + PAGE - 1) // PAGE)
     page = min(page, pages)
-    result = rows("""WITH top AS (
-        SELECT id FROM visible_comments WHERE post_id IS ? AND root_id IS NULL
-        ORDER BY id DESC LIMIT ? OFFSET ?)
-        SELECT c.*,t.author AS target,
-            (SELECT count(*) FROM reactions WHERE comment_id=c.id) AS likes,
-            EXISTS(SELECT 1 FROM reactions WHERE comment_id=c.id AND actor=?) AS liked
-        FROM visible_comments c LEFT JOIN visible_comments t ON c.reply_to_id=t.id
-        WHERE c.post_id IS ? AND (c.id IN top OR c.root_id IN top)
-        ORDER BY coalesce(c.root_id,c.id) DESC,c.id""", pid, PAGE, (page-1)*PAGE, identity(), pid)
+    top = comment_rows("c.post_id IS ? AND c.root_id IS NULL", (pid,), "DESC", PAGE, (page-1)*PAGE)
     threads = {}
-    for c in result:
-        if c["root_id"] is None:
-            threads[c["id"]] = (c, [])
-        else:
-            threads[c["root_id"]][1].append(c)
+    for root in top:
+        start = 0
+        if selected and selected[0] == root["id"]:
+            start = one("SELECT count(*) FROM visible_comments WHERE root_id=? AND id<?",
+                        root["id"], focus)[0] // 4 * 4
+        threads[root["id"]] = (root, reply_batch(root["id"], start))
     return dict(pid=pid or 0, total=total, threads=list(threads.values()), page=page,
                 pages=pages, focus=selected[0] if selected else None,
                 settings=one("SELECT * FROM discussion_settings WHERE id=1"))

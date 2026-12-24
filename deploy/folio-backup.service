@@ -1,0 +1,10 @@
+[Unit]
+Description=Verified daily Folio database snapshot
+
+[Service]
+Type=oneshot
+User=folio
+WorkingDirectory=/opt/folio
+EnvironmentFile=-/etc/folio.env
+ExecStart=/opt/folio/venv/bin/python -B rotate_backup.py
+UMask=0077

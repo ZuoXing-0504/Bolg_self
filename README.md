@@ -77,3 +77,7 @@ systemctl enable --now folio-renew.timer
 ## 本地开发
 
 在项目目录执行 .venv\Scripts\python.exe blog.py local 后访问 http://127.0.0.1:8765 。本地模式免登录，仅供本机开发，不要将其转发至公网。运行 .venv\Scripts\python.exe -m unittest -v 可验证登录、草稿隔离、发布和备份恢复流程。
+
+## V1.1 稳定性
+
+安装脚本启用每天 03:15 的 folio-backup.timer。手动执行 python rotate_backup.py 可验证快照。自动快照保留最近七天及之前四周的每周一份，手动快照不轮换。配置 /etc/folio.env 的 FOLIO_BACKUP_MOUNT 指向已挂载、可写的专用异地文件系统可额外复制一份，远端保留策略由存储端设置。快照包括管理员信息，须限制读取。会话密钥保存在数据库旁，请勿公开。首次发布时间单独保存，旧文章沿用现有日期。

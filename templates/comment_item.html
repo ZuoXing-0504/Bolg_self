@@ -1,0 +1,15 @@
+{% macro item(c,enabled) %}
+<div class="comment" id="c{{ c.id }}">
+ <div class="avatar {{ 'owner' if c.blogger else 'guest' if not c.member_id }}" aria-hidden="true">{{ c.author[0] }}</div>
+ <div class="message">
+  <div class="byline"><strong>{{ c.author }}</strong>{% if not c.blogger and not c.member_id %}<small>游客</small>{% endif %}
+  {% if c.reply_to_id %}{% if c.target %}<a class="mention" href="/comments/{{ c.reply_to_id }}">回复 @{{ c.target }}</a>{% else %}<small>原回复已隐藏</small>{% endif %}{% endif %}
+  <time datetime="{{ c.created }}">{{ c.created[5:16]|replace('T',' ') }}</time></div>
+  <p>{{ c.content }}</p>
+  <div class="comment-actions">
+   <button type="button" class="like" data-id="{{ c.id }}" aria-label="点赞" aria-pressed="{{ 'true' if c.liked else 'false' }}"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.7"><path d="M12 21C8 17 2 13 2 7.9 2 2.6 8.2 1 12 5.5 15.8 1 22 2.6 22 7.9 22 13 16 17 12 21Z"/></svg><span>{{ c.likes }}</span></button>
+   {% if enabled %}<button type="button" class="reply" data-id="{{ c.id }}" data-name="{{ c.author }}">回复</button>{% endif %}
+  </div>
+ </div>
+</div>
+{% endmacro %}

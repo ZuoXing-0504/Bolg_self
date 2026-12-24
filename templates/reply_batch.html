@@ -1,0 +1,4 @@
+{% from 'comment_item.html' import item %}
+{% if batch.start %}<button class="more-replies ghost" data-start="{{ batch.start-4 }}" data-root="{{ batch.root }}">加载前面的回复</button>{% endif %}
+{% for c in batch.replies %}{{ item(c,enabled) }}{% endfor %}
+{% if batch.more %}<button class="more-replies ghost" data-start="{{ batch.start+4 }}" data-root="{{ batch.root }}">加载更多回复</button>{% endif %}

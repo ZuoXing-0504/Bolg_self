@@ -91,3 +91,24 @@ composer?.addEventListener('submit', async e => {
     submit.disabled = false
   }
 })
+
+area?.addEventListener('click', async event => {
+  const btn = event.target.closest('.more-replies')
+  if (!btn) return
+  btn.disabled = true
+  const {root, start} = btn.dataset
+  try {
+    const response = await fetch('/comments/' + root + '/replies?start=' + start)
+    if (!response.ok) throw Error()
+    const batch = document.createElement('template')
+    batch.innerHTML = await response.text()
+    const earlier = btn === btn.parentElement.firstElementChild
+    for (const el of batch.content.querySelectorAll('button.more-replies')) {
+      if ((Number(el.dataset.start) < Number(start)) !== earlier) el.remove()
+    }
+    btn.replaceWith(batch.content)
+  } catch {
+    btn.disabled = false
+    btn.textContent = '加载失败，点击重试'
+  }
+})

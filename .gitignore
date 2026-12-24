@@ -16,3 +16,5 @@ qq-smtp.json
 写作台.cmd
 /preview-*.jpg
 /admin-preview.png
+
+*.session-key

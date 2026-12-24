@@ -16,7 +16,9 @@ else
     python3 -m pip --python venv install -r requirements.txt
 fi
 runuser -u folio -- venv/bin/python -B -c "import blog; blog.initialize(blog.DATABASE)"
-install -m 644 deploy/folio.service deploy/folio-renew.* /etc/systemd/system/
+install -d -m 700 -o folio -g folio backups
+install -m 644 deploy/folio-backup.* deploy/folio.service deploy/folio-renew.* /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable --now folio-backup.timer
 systemctl enable folio
 systemctl restart folio
