@@ -59,3 +59,17 @@ class Upgrades(unittest.TestCase):
         self.assertEqual(self.post("/studio/files/abc/remove").status_code,409)
         self.post("/write/1",action="delete")
         self.assertIn("文章移入回收站",self.client.get("/studio/logs").text)
+
+
+    def test_feeds_and_reader(self):
+        from xml.etree import ElementTree
+        self.post("/write/1",action="draft",title="Private",category="a",cover="lake",body="a",summary="b")
+        reader = blog.create_app(self.path,web=True).test_client()
+        for link in ["/sitemap.xml","/feed.xml"]:
+            data = reader.get(link)
+            ElementTree.fromstring(data.data)
+            self.assertNotIn("/post/1",data.text)
+        html,toc = blog.reading.article("## One\n\n```python\nprint(1)\n```")
+        self.assertIn("section-1",html)
+        self.assertIn("<span",html)
+        self.assertEqual(len(toc),1)

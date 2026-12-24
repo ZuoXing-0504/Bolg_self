@@ -6,6 +6,18 @@
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/community.css">
+<meta name="description" content="{{ post.summary if post else site.subtitle }}">
+{% if (post and not post.published) or request.endpoint not in ['home','archive','about','article'] %}<meta name="robots" content="noindex">{% else %}
+<link rel="canonical" href="{{ request.base_url }}">
+<meta property="og:title" content="{{ post.title if post else site.name }}">
+<meta property="og:description" content="{{ post.summary if post else site.subtitle }}">
+<meta property="og:type" content="{{ 'article' if post else 'website' }}">
+<meta property="og:url" content="{{ request.base_url }}">
+<meta property="og:image" content="{{ url_for('static',filename=(post.cover if post else 'hero')+'.webp',_external=True) }}">
+{% endif %}
+<link rel="alternate" type="application/rss+xml" href="/feed.xml" title="{{ site.name }}">
+<link rel="stylesheet" href="/static/reading.css">
+<script src="/static/reading.js" defer></script>
 <link rel="icon" href="/static/mark.svg">
 <script src="/static/app.js" defer></script>
 <script src="/static/community.js" defer></script>
@@ -18,12 +30,12 @@
 <a {% if request.endpoint==e %}aria-current="page"{% endif %} href="{{ url_for(e) }}">{{ text }}</a>
 {% endfor %}
 </nav>
-{% if web or editor %}<div class="user-nav">
+{% if web or editor %}<div class="user-nav"><button id="theme" title="切换明暗模式" aria-label="切换明暗模式">◐</button>
 {% if editor %}<a class="studio" href="/studio">写作台</a>{% endif %}
 {% if g.actor %}<a class="member-link" href="/me">{{ '消息' if editor else '个人中心' }}{% if g.unread %}<b>{{ g.unread }}</b>{% endif %}</a>
 {% else %}<a class="studio" href="/signin">登录</a>{% endif %}</div>{% endif %}
 </div></header>
 {% if not discussion %}{% for msg in get_flashed_messages() %}<p class="wrap notice" role="status">{{ msg }}</p>{% endfor %}{% endif %}
 {% block main %}{% endblock %}
-<footer class="wrap">© {{ year }}　{{ site.name }}{% if web and not editor %}<a class="admin-link" href="/admin">管理登录</a>{% endif %}</footer>
+<footer class="wrap">© {{ year }}　{{ site.name }}　<a href="/feed.xml">RSS</a>{% if web and not editor %}<a class="admin-link" href="/admin">管理登录</a>{% endif %}</footer>
 </body></html>

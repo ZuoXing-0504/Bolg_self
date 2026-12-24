@@ -8,7 +8,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from pathlib import Path
 
 from flask import Flask, Response, abort, g, redirect, render_template, request, url_for, session, send_file
-from markdown_it import MarkdownIt
+import reading
+from reading import markdown
 from waitress import serve
 import community
 import mail_signup
@@ -18,7 +19,7 @@ import accounts
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
-markdown = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")
+
 
 
 def now():
@@ -120,6 +121,7 @@ def set_password(db, encoded, initial=True):
 def create_app(path=DATABASE, editor=False, web=False):
     initialize(path)
     app = Flask(__name__)
+    reading.discovery(app)
     app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
     app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
     app.config.update(SECRET_KEY=session_key(path),
@@ -142,7 +144,7 @@ def create_app(path=DATABASE, editor=False, web=False):
             g.signed_in = bool(g.account and session.get("version") == g.account["version"])
             g.editor = g.signed_in and not g.account["initial"]
             if request.blueprint != "social" and request.endpoint not in {
-                    None, "home", "archive", "about", "article", "image", "login", "admin"}:
+                    None, "home", "archive", "about", "article", "image", "login", "admin", "robots", "sitemap", "feed"}:
                 if not g.signed_in:
                     if request.method == "POST":
                         abort(403)
@@ -213,7 +215,8 @@ def create_app(path=DATABASE, editor=False, web=False):
     def article(pid):
         post = find_post(pid)
         discussion = community.discussion(pid) if (web or editor) and post["published"] else None
-        return render_template("article.html", post=post, html=markdown.render(post["body"]),
+        html, toc = reading.article(post["body"])
+        return render_template("article.html", post=post, html=html, toc=toc,
                                discussion=discussion, favorite=g.get("member") and
                                community.one("SELECT 1 FROM favorites WHERE member_id=? AND post_id=?",g.member["id"],pid))
 
