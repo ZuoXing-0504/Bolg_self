@@ -48,7 +48,7 @@ def settings():
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def deliver(config, recipient, code=None):
+def deliver(config, recipient, code=None, reset=False):
     message = EmailMessage()
     message["From"] = config["sender"]
     message["To"] = recipient
@@ -57,8 +57,9 @@ def deliver(config, recipient, code=None):
     site = g.db.execute("SELECT name FROM site WHERE id=1").fetchone()[0]
     site = " ".join(site.split())[:30] or "博客"
     if code:
-        message["Subject"] = f"【{site}】注册验证码"
-        message.set_content(f"你正在注册「{site}」。\n\n验证码为 {code}，10 分钟内有效。"
+        purpose = "重设密码" if reset else "注册"
+        message["Subject"] = f"【{site}】{purpose}验证码"
+        message.set_content(f"你正在进行「{site}」的{purpose}操作。\n\n验证码为 {code}，10 分钟内有效。"
                             "\n请勿将验证码转发给他人。如果不是你本人操作，请忽略此邮件。")
     else:
         message["Subject"] = f"【{site}】发信测试"
@@ -124,7 +125,8 @@ def send_code():
     address = normalize(request.form.get("email", ""))
     if not address:
         return {"error": "请填写有效的邮箱地址。"}, 400
-    owner = session.setdefault("signup", secrets.token_hex(24))
+    reset = request.form.get("purpose") == "recover"
+    owner = session.setdefault("recovery" if reset else "signup", secrets.token_hex(24))
     recipient = sign(address)
     code = f"{secrets.randbelow(1000000):06d}"
     digest = sign(f"{owner}:{recipient}:{code}")
@@ -141,12 +143,12 @@ def send_code():
         if db.execute("SELECT count(*) FROM mail_events").fetchone()[0] >= 100:
             return {"error": "今日发信额度已用完，请稍后再试。"}, 429
         db.execute("INSERT INTO mail_events VALUES(?,?)", (recipient, now))
-        if db.execute("SELECT 1 FROM members WHERE email=?", (address,)).fetchone():
+        if bool(db.execute("SELECT 1 FROM members WHERE email=?", (address,)).fetchone()) != reset:
             return {"sent": True}
         db.execute("INSERT OR REPLACE INTO signup_codes(owner,recipient,digest,sent) VALUES(?,?,?,?)",
                    (owner, recipient, digest, now))
     try:
-        deliver(config, address, code)
+        deliver(config, address, code, reset=reset)
     except OSError:
         with db:
             db.execute("DELETE FROM signup_codes WHERE owner=? AND digest=?", (owner, digest))
@@ -154,8 +156,8 @@ def send_code():
     return {"sent": True}
 
 
-def register(address, name, password, code):
-    owner = session.get("signup")
+def register(address, name, password, code, reset=False):
+    owner = session.get("recovery" if reset else "signup")
     invalid = "验证码错误或已失效，请在获取验证码的浏览器中填写。"
     if not settings():
         return "邮箱注册暂未开放。"
@@ -175,6 +177,11 @@ def register(address, name, password, code):
         if not hmac.compare_digest(row["digest"], expected):
             db.execute("UPDATE signup_codes SET attempts=attempts+1 WHERE owner=?", (owner,))
             return invalid
+        if reset:
+            db.execute("UPDATE members SET password=?,version=? WHERE email=?",
+                       (generate_password_hash(password),secrets.token_hex(16),address))
+            db.execute("DELETE FROM signup_codes WHERE recipient=?",(recipient,))
+            return ""
         if db.execute("SELECT 1 FROM members WHERE name=?", (name,)).fetchone():
             return "昵称已被使用，请换一个。"
         try:

@@ -116,3 +116,5 @@ summary{cursor:pointer;font-size:14px;color:#565758}
 .trend progress{display:block;margin:4px auto;writing-mode:vertical-lr;direction:rtl;accent-color:#cb4936;height:82px;width:15px}
 .library img{width:100%;aspect-ratio:1.4;object-fit:cover;border-radius:6px}
 @media(max-width:740px){.console{display:block}.console aside{position:static;flex-direction:row;overflow:auto;padding:6px;margin:10px 0 22px}.console aside>*{flex:none}.stats,.library{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.portrait{border-radius:50%;display:block}

@@ -4,6 +4,18 @@
 <div class="split"><h1>{{ '博主' if editor else g.member.name }}</h1>
 {% if g.member %}<form action="/signout" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">退出登录</button></form>
 {% else %}<a href="/studio">返回写作台</a>{% endif %}</div>
+{% if g.member %}
+<a class="back" href="/people/{{ g.member.id }}">我的公开主页 ↗</a>
+<details class="settings"><summary>编辑个人资料</summary>
+<form method="post" action="/me/profile" enctype="multipart/form-data">
+<input name="csrf" type="hidden" value="{{ csrf }}">
+<label>昵称<input name="name" maxlength="18" required value="{{ g.member.name }}"></label>
+<label>简介<textarea name="bio" maxlength="180">{{ profile.bio if profile else '' }}</textarea></label>
+<label>头像<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label>
+<button>保存资料</button></form></details>
+<h2>我的收藏</h2>
+{% for p in favorites %}<a class="row" href="/post/{{ p.id }}">{{ p.title }}</a>{% else %}<p class="quiet">还没有收藏文章。</p>{% endfor %}
+{% endif %}
 <div class="split"><h2>回复通知</h2>
 {% if g.unread %}<form method="post" action="/me/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">全部已读</button></form>{% endif %}</div>
 {% for n in notices %}

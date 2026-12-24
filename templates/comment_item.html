@@ -1,8 +1,8 @@
 {% macro item(c,enabled) %}
 <div class="comment" id="c{{ c.id }}">
- <div class="avatar {{ 'owner' if c.blogger else 'guest' if not c.member_id }}" aria-hidden="true">{{ c.author[0] }}</div>
+ <div class="avatar {{ 'owner' if c.blogger else 'guest' if not c.member_id }}" aria-hidden="true">{% if c.has_avatar %}<img class="portrait" width="100%" src="/avatars/{{ c.member_id }}" alt="">{% else %}{{ c.author[0] }}{% endif %}</div>
  <div class="message">
-  <div class="byline"><strong>{{ c.author }}</strong>{% if not c.blogger and not c.member_id %}<small>游客</small>{% endif %}
+  <div class="byline"><strong>{% if c.member_id %}<a href="/people/{{ c.member_id }}">{{ c.author }}</a>{% else %}{{ c.author }}{% endif %}</strong>{% if not c.blogger and not c.member_id %}<small>游客</small>{% endif %}
   {% if c.reply_to_id %}{% if c.target %}<a class="mention" href="/comments/{{ c.reply_to_id }}">回复 @{{ c.target }}</a>{% else %}<small>原回复已隐藏</small>{% endif %}{% endif %}
   <time datetime="{{ c.created }}">{{ c.created[5:16]|replace('T',' ') }}</time></div>
   <p>{{ c.content }}</p>

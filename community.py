@@ -16,6 +16,12 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS members(
     id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL,
     password TEXT NOT NULL, version TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS profiles(
+    member_id INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+    bio TEXT NOT NULL, avatar BLOB);
+CREATE TABLE IF NOT EXISTS favorites(
+    member_id INTEGER REFERENCES members(id) ON DELETE CASCADE,
+    post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE, PRIMARY KEY(member_id,post_id));
 CREATE TABLE IF NOT EXISTS comments(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
@@ -186,7 +192,10 @@ def profile():
         WHERE (c.post_id IS NULL OR p.published=1)
         AND (c.member_id=? OR (c.blogger=1 AND ?=1)) ORDER BY c.id DESC LIMIT 50""",
                 g.member["id"] if g.member else None, int(g.editor))
-    return render_template("profile.html", mine=mine, notices=notices)
+    profile = one("SELECT bio FROM profiles WHERE member_id=?",g.member["id"]) if g.member else None
+    favorites = rows("""SELECT p.id,p.title FROM posts p JOIN favorites f ON p.id=f.post_id
+        WHERE f.member_id=? AND p.published=1 ORDER BY p.id DESC""",g.member["id"]) if g.member else []
+    return render_template("profile.html", mine=mine, notices=notices,profile=profile,favorites=favorites)
 
 
 @social.post("/me/read")
@@ -199,7 +208,7 @@ def mark_read():
 
 
 def comment_rows(condition, args, direction, limit, offset):
-    return rows(f"""SELECT c.*,t.author AS target,
+    return rows(f"""SELECT c.*,t.author AS target, EXISTS(SELECT 1 FROM profiles pr WHERE pr.member_id=c.member_id AND avatar IS NOT NULL) AS has_avatar,
         (SELECT count(*) FROM reactions WHERE comment_id=c.id) AS likes,
         EXISTS(SELECT 1 FROM reactions WHERE comment_id=c.id AND actor=?) AS liked
         FROM visible_comments c LEFT JOIN visible_comments t ON c.reply_to_id=t.id

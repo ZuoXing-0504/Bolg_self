@@ -14,6 +14,7 @@ import community
 import mail_signup
 import user_admin
 import dashboard
+import accounts
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
@@ -213,7 +214,8 @@ def create_app(path=DATABASE, editor=False, web=False):
         post = find_post(pid)
         discussion = community.discussion(pid) if (web or editor) and post["published"] else None
         return render_template("article.html", post=post, html=markdown.render(post["body"]),
-                               discussion=discussion)
+                               discussion=discussion, favorite=g.get("member") and
+                               community.one("SELECT 1 FROM favorites WHERE member_id=? AND post_id=?",g.member["id"],pid))
 
     @app.get("/media/<key>")
     def image(key):

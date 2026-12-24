@@ -75,3 +75,21 @@ class EmailTests(unittest.TestCase):
         self.assertIn("未能发送",self.post(self.admin,"/admin/mail",sender="demo@qq.com",
                                         secret="demotestsecret").text)
         self.assertFalse(self.app.config["SMTP_FILE"].exists())
+
+
+    def test_recovery_and_profile(self):
+        code = self.issue()
+        self.post(self.client,"/register",code=code,**self.data)
+        self.post(self.client,"/me/profile",name="春风",bio="散步")
+        self.post(self.client,"/favorite/1")
+        self.assertIn("春风",self.client.get("/me").text)
+        self.assertNotIn(self.address,self.client.get("/people/1").text)
+        visitor = self.app.test_client()
+        with self.db:
+            self.db.execute("DELETE FROM mail_events")
+        self.assertTrue(self.post(visitor,"/register/code",email=self.address,purpose="recover").json["sent"])
+        code = re.search(r"[0-9]{6}",self.smtp.send_message.call_args.args[0].get_content())[0]
+        pwd = "replacement-phrase"
+        self.assertEqual(self.post(visitor,"/recover",email=self.address,code=code,password=pwd,repeat=pwd).location,"/signin")
+        self.assertEqual(self.client.get("/me").location,"/signin")
+        self.assertEqual(self.post(visitor,"/signin",name=self.address,password=pwd).location,"/me")

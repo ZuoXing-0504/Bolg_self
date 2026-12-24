@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ person.name }} · {{ site.name }}{% endblock %}
+{% block main %}<main class="page">
+{% if person.has_avatar %}<img width="88" height="88" class="portrait" src="/avatars/{{ person.id }}" alt="头像">{% endif %}
+<h1>{{ person.name }}</h1><p>{{ person.bio or '' }}</p>
+<h2>近期公开发言</h2>
+{% for c in comments %}<a class="record" href="/comments/{{ c.id }}"><small>{{ c.created[:10] }}</small><p>{{ c.content }}</p></a>{% else %}<p>还没有公开发言。</p>{% endfor %}</main>{% endblock %}

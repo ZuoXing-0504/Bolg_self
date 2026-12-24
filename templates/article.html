@@ -9,6 +9,7 @@
 {% if discussion %}<a href="#comments">{{ discussion.total }} 条评论</a>{% endif %}
 {% if editor %}<a href="/write/{{ post.id }}">编辑文章 ↗</a>{% endif %}</div>
 {% else %}<h1>关于{{ site.name }}</h1>{% endif %}
+{% if g.member and post %}<form action="/favorite/{{ post.id }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">{{ '取消收藏' if favorite else '收藏文章' }}</button></form>{% endif %}
 <article>{{ html|safe }}</article>
 {% if discussion %}{% include "comments.html" %}{% endif %}
 </main>

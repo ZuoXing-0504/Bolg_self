@@ -9,6 +9,7 @@ sendCode?.addEventListener('click', async () => {
   const status = document.querySelector('#mail-status')
   const body = new FormData()
   body.append('email', email.value)
+  body.append('purpose', sendCode.form.dataset.purpose)
   body.append('csrf', csrf.value)
   sendCode.disabled = true
   status.textContent = '正在发送…'
@@ -16,7 +17,7 @@ sendCode?.addEventListener('click', async () => {
     const r = await fetch('/register/code', {method:'POST', body})
     const result = r.headers.get('Content-Type')?.includes('application/json') ? await r.json() : {}
     if (!r.ok) throw Error(result.error || (r.status === 429 ? '发送太频繁，请稍后重试。' : '请刷新页面重试。'))
-    status.textContent = '未注册的邮箱会收到验证码，10 分钟内有效。请检查垃圾邮件，已有账号可直接登录。'
+    status.textContent = '符合条件的邮箱将收到验证码，10 分钟内有效。请检查垃圾邮件。'
     code.focus()
     let left = 60
     sendCode.textContent = '60 秒'
