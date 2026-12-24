@@ -1,5 +1,7 @@
 """Small additive migrations shared by PostgreSQL and SQLite."""
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS post_views(
+    post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, hits INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS note_likes(
     entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
     member_id INTEGER REFERENCES members(id) ON DELETE CASCADE,

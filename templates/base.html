@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="generator" content="Folio 2.3">
+<meta name="generator" content="Folio 2.4">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
@@ -17,13 +17,13 @@
 <meta property="og:image" content="{{ url_for('static',filename=(post.cover if post else 'hero')+'.webp',_external=True) }}">
 {% endif %}
 <link rel="alternate" type="application/rss+xml" href="/feed.xml" title="{{ site.name }}">
-<link rel="stylesheet" href="/static/reading.css">
-<script src="/static/reading.js" defer></script>
+<link rel="stylesheet" href="/static/reading.css?v=24">
+<script src="/static/reading.js?v=24" defer></script>
 <link rel="icon" href="/static/mark.svg">
 <script src="/static/app.js" defer></script>
 <script src="/static/community.js" defer></script>
 </head>
-<body>
+<body id="top">
 <header><div class="wrap bar">
 <a class="brand" href="/"><img width="38" height="38" src="/static/mark.svg" alt="">{{ site.name }}</a>
 <nav>

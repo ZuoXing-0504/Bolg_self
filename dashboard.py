@@ -24,6 +24,9 @@ def record(response,stamp):
         with g.db:
             g.db.execute("""INSERT INTO visits VALUES(?,1)
                 ON CONFLICT(day) DO UPDATE SET hits=visits.hits+1""",(stamp[:10],))
+            if request.endpoint=="article":
+                g.db.execute("""INSERT INTO post_views VALUES(?,1)
+                    ON CONFLICT(post_id) DO UPDATE SET hits=post_views.hits+1""",(request.view_args["pid"],))
     elif request.method=="POST" and request.endpoint in EVENTS:
         if response.status_code == 200 and request.endpoint not in {"upload","download_backup"}:
             return

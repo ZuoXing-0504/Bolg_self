@@ -151,11 +151,17 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
         category = request.args.get("category", "")
         cats = g.db.execute("""SELECT DISTINCT category FROM posts
             WHERE published=1 ORDER BY category""").fetchall()
-        posts = g.db.execute("""SELECT id,title,category,summary,published_at AS created,cover FROM posts
+        page = min(100000,max(1,request.args.get("page",1,type=int)))
+        posts = community.rows("""SELECT p.id,title,category,summary,published_at AS created,cover,
+            coalesce(v.hits,0) AS hits, count(*) OVER() AS total,
+            (SELECT count(*) FROM visible_comments c WHERE c.post_id=p.id) AS comments
+            FROM posts p LEFT JOIN post_views v ON v.post_id=p.id
             WHERE published=1 AND (?='' OR category=?)
             AND instr(lower(title||summary||category||body), lower(?))>0
-            ORDER BY published_at DESC,id DESC""", (category, category, q)).fetchall()
-        return render_template("home.html", posts=posts, cats=cats, q=q, category=category)
+            ORDER BY published_at DESC,p.id DESC LIMIT 7 OFFSET ?""",category,category,q,(page-1)*7)
+        total = posts[0]["total"] if posts else 0
+        return render_template("home.html",posts=posts,cats=cats,q=q,category=category,
+                               page=page,total=total,pages=(total+6)//7)
 
     @app.get("/archive")
     def archive():
@@ -179,7 +185,15 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
         post = find_post(pid)
         discussion = community.discussion(pid) if (web or editor) and post["published"] else None
         html, toc = reading.article(post["body"])
-        return render_template("article.html", post=post, html=html, toc=toc,
+        def adjacent(op,order):
+            return community.one(f"""SELECT id,title FROM posts WHERE published=1
+                AND (published_at,id) {op} (?,?) ORDER BY published_at {order},id {order} LIMIT 1""",
+                post["published_at"],pid)
+        related = community.rows("""SELECT id,title FROM posts WHERE published=1 AND category=? AND id<>?
+            ORDER BY published_at DESC,id DESC LIMIT 3""",post["category"],pid)
+        return render_template("article.html", post=post, html=html, toc=toc,related=related,
+                               older=adjacent("<","DESC"),newer=adjacent(">","ASC"),
+                               hits=community.one("SELECT coalesce(sum(hits),0) FROM post_views WHERE post_id=?",pid)[0],
                                author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=?",pid),
                                discussion=discussion, favorite=g.get("member") and
                                community.one("SELECT 1 FROM favorites WHERE member_id=? AND post_id=?",g.member["id"],pid))

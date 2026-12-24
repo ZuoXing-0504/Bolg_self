@@ -152,3 +152,17 @@ class CommunityTests(unittest.TestCase):
         self.assertIn("粉丝列表",self.guest.get("/people/1/followers").text)
         self.post(self.member,"/mine/note/1",action="delete")
         self.assertEqual(self.guest.get("/notes/1").status_code,404)
+
+
+    def test_reading(self):
+        with self.db:
+            self.db.execute("UPDATE posts SET published=0,title='隐藏草稿' WHERE id=2")
+            for i in range(9):
+                self.db.execute("""INSERT INTO posts(title,body,summary,category,created,updated_at,published_at,published,cover)
+                    VALUES(?,'text','sum','随笔','2026','2026','2026',1,'forest')""",(f"分页{i}",))
+        home = self.guest.get("/?q=分页")
+        self.assertIn("下一页",home.text)
+        self.assertEqual(home.text.count('class="card"'),7)
+        self.assertEqual(self.guest.get("/?q=分页&page=2").text.count('class="card"'),2)
+        self.assertNotIn("隐藏草稿",self.guest.get("/post/1").text)
+        self.assertIn("1 次阅读",self.guest.get("/post/1").text)

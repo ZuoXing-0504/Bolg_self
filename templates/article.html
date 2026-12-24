@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ post.title if post else '关于' }} · {{ site.name }}{% endblock %}
 {% block main %}
-<main class="page">
+<progress id="progress" max="1" value="0" aria-label="阅读进度"></progress>
+<main class="page reader">
 <a class="back" href="/">← 返回首页</a>
 {% if post %}
 <h1>{{ post.title }}</h1>
@@ -11,9 +12,18 @@
 {% if editor %}<a href="/write/{{ post.id }}">编辑文章 ↗</a>{% endif %}</div>
 {% else %}<h1>关于{{ site.name }}</h1>{% endif %}
 {% if g.member and post %}<form action="/favorite/{{ post.id }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">{{ '取消收藏' if favorite else '收藏文章' }}</button></form>{% endif %}
-{% if post %}<p class="quiet">约 {{ [1,(post.body|length / 400)|round(0,'ceil')|int]|max }} 分钟阅读</p>{% endif %}
+{% if post %}<p class="quiet">{{ hits }} 次阅读　·　约 {{ [1,(post.body|length / 400)|round(0,'ceil')|int]|max }} 分钟阅读</p>{% endif %}
+<div class="reader-options"><label>字号<select id="size"><option value="small">小</option><option selected value="normal">标准</option><option value="large">大</option><option value="xl">特大</option></select></label>
+<label>字体<select id="typeface"><option value="sans">黑体</option><option value="serif">宋体</option></select></label>
+<label>主题<select id="palette"><option value="light">素白</option><option value="paper">暖纸</option><option value="dark">深色</option><option value="auto">跟随系统</option></select></label></div>
 {% if toc %}<details class="toc"><summary>文章目录 · {{ toc|length }}</summary>{% for anchor,label in toc %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}</details>{% endif %}
 <article id="reading">{{ html|safe }}</article>
+<dialog id="zoom" aria-label="查看大图"><button aria-label="关闭大图">×</button><img alt=""></dialog>
+<a href="#top" class="to-top" aria-label="返回顶部" hidden>↑</a>
+{% if post and post.published %}
+<div class="next-reads">{% if older %}<a href="/post/{{ older.id }}"><small>上一篇</small>{{ older.title }}</a>{% endif %}
+{% if newer %}<a href="/post/{{ newer.id }}"><small>下一篇</small>{{ newer.title }}</a>{% endif %}</div>
+{% if related %}<h2>同类文章</h2>{% for p in related %}<a class="row" href="/post/{{ p.id }}">{{ p.title }} ↗</a>{% endfor %}{% endif %}{% endif %}
 {% if discussion %}{% include "comments.html" %}{% endif %}
 </main>
 {% endblock %}
