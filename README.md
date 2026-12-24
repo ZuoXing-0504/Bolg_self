@@ -112,7 +112,7 @@ systemctl enable --now folio-renew.timer
 
 ## V2.0 PostgreSQL 迁移
 
-默认使用 SQLite。数据库访问和旧库升级位于 storage.py，PostgreSQL 使用 SQLAlchemy Core 和 Psycopg 3，连接池为 3 个常驻连接和 1 个额外连接。
+默认使用 SQLite。数据库访问和旧库升级位于 storage.py，PostgreSQL 使用 SQLAlchemy Core 和 Psycopg 3，连接池最多保留 2 个连接，允许 1 个额外连接。
 
 1. 推荐 Python 3.12 或 3.13，SQLite 3.39 及以上。安装 requirements.txt。暂停写入，用 python blog.py backup 取得最新完整 SQLite 快照，保留独立副本。
 2. 准备独立空库。通过环境变量 FOLIO_DATABASE_URL 设置连接，例如 postgresql+psycopg://folio@127.0.0.1/folio，使用 PostgreSQL 的密码文件或受保护的环境配置。数据库用户需要创建表、视图、索引和函数的权限。

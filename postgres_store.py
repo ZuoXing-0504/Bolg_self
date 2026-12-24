@@ -12,7 +12,7 @@ import storage
 def engine(url):
     if not url.startswith("postgresql+psycopg://"):
         raise ValueError("Use postgresql+psycopg:// for FOLIO_DATABASE_URL")
-    return sa.create_engine(url,pool_size=3,max_overflow=1,pool_pre_ping=True,hide_parameters=True)
+    return sa.create_engine(url,pool_size=2,max_overflow=1,pool_pre_ping=True,hide_parameters=True)
 
 
 class Row:
@@ -85,6 +85,11 @@ class Connection:
         metadata.reflect(self.conn)
         with dest:
             dest.execute("PRAGMA defer_foreign_keys=ON")
+            # Legacy accounts have no known registration time. Preserve those NULLs.
+            joined_trigger = dest.execute(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='member_joined'"
+            ).fetchone()[0]
+            dest.execute("DROP TRIGGER member_joined")
             for table in reversed(metadata.sorted_tables):
                 if dest.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table.name,)).fetchone():
                     dest.execute(f'DELETE FROM "{table.name}"')
@@ -96,6 +101,7 @@ class Connection:
                 result = self.conn.execute(sa.select(table).execution_options(yield_per=16))
                 dest.executemany(f'INSERT INTO "{table.name}" ({columns}) VALUES ({marks})',
                                  (tuple(row) for row in result))
+            dest.execute(joined_trigger)
             if dest.execute("PRAGMA foreign_key_check").fetchone():
                 raise ValueError("Foreign key error in export")
         self.conn.rollback()

@@ -21,6 +21,7 @@ class Migration(unittest.TestCase):
             blog.set_password(db,hashed,False)
             with db:
                 db.execute("INSERT INTO members(name,password,version) VALUES(?,?,?)",("小林",hashed,"test"))
+                db.execute("UPDATE members SET joined=NULL WHERE name='小林'")
                 db.execute("INSERT INTO images VALUES(?,?,?)",("demo","image/jpeg",b"pngdata"))
                 db.execute("INSERT INTO comments(post_id,author,blogger,content,created,state) VALUES(1,'小林',0,'首发','2026-10-10','live')")
             db.close()
@@ -60,6 +61,10 @@ class Migration(unittest.TestCase):
             self.assertEqual(db.execute("SELECT content FROM images").fetchone()[0],b"pngdata")
             self.assertEqual(db.execute("SELECT count(*) FROM admin").fetchone()[0],0)
             self.assertEqual(db.execute("SELECT count(*) FROM comments").fetchone()[0],2)
+            self.assertIsNone(db.execute("SELECT joined FROM members WHERE name='小林'").fetchone()[0])
+            with db:
+                db.execute("INSERT INTO members(name,password,version) VALUES('新人',?,?)", (hashed,"new"))
+                self.assertIsNotNone(db.execute("SELECT joined FROM members WHERE name='新人'").fetchone()[0])
             db.close()
 
 
