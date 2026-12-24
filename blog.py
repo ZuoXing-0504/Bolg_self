@@ -13,6 +13,7 @@ from waitress import serve
 import community
 import mail_signup
 import user_admin
+import dashboard
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
@@ -63,6 +64,7 @@ def initialize(path):
             db.executescript(community.SCHEMA)
             mail_signup.initialize(db)
             user_admin.initialize(db)
+            db.executescript(dashboard.SCHEMA)
             if not db.execute("SELECT 1 FROM site").fetchone():
                 db.execute("INSERT INTO site VALUES (1,?,?,?)", SITE)
                 db.executemany("""INSERT INTO posts
@@ -160,6 +162,7 @@ def create_app(path=DATABASE, editor=False, web=False):
 
     @app.after_request
     def headers(response):
+        dashboard.record(response, now())
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' https: data:; object-src 'none'; "
@@ -229,6 +232,7 @@ def create_app(path=DATABASE, editor=False, web=False):
         app.add_url_rule("/admin/mail", "mail_settings", mail_signup.configure, methods=["GET","POST"])
     if editor or web:
         register_editor(app, find_post)
+        app.register_blueprint(dashboard.panel)
         app.register_blueprint(community.social)
         app.register_blueprint(community.moderation)
     return app
@@ -325,7 +329,7 @@ def register_editor(app, find_post):
             return redirect(url_for("home"))
         rows = g.db.execute("SELECT id,title,published FROM posts WHERE trashed IS NULL ORDER BY id DESC").fetchall()
         pending = g.db.execute("SELECT count(*) FROM comments WHERE state='pending'").fetchone()[0]
-        return render_template("studio.html", posts=rows, pending=pending)
+        return render_template("studio.html", posts=rows, pending=pending, **dashboard.stats(now()[:10]))
 
     @app.get("/studio/trash")
     def trash():

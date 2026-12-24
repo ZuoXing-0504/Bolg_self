@@ -1,0 +1,10 @@
+{% extends 'panel.html' %}
+{% block content %}<main class="page"><h1>文件管理</h1>
+<p class="quiet">包含文章、历史版本、临时稿和关于页使用的图片。</p>
+<div class="library">{% for img in items %}<div>
+<a href="/media/{{ img.key }}"><img loading="lazy" src="/media/{{ img.key }}" alt="{{ img.key[:8] }}"></a>
+<small>{{ img.mime }} · {{ (img.size/1024)|round(1) }} KB</small>
+{% if img.used %}<p>已引用</p>{% else %}
+<details><summary>清理未引用图片</summary><form method="post" action="/studio/files/{{ img.key }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button>确认永久删除</button></form></details>{% endif %}</div>
+{% else %}<p>还没有上传图片。</p>{% endfor %}</div>
+<div class="pager">{% if page>1 %}<a href="?page={{ page-1 }}">上一页</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">下一页</a>{% endif %}</div></main>{% endblock %}

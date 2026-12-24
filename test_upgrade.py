@@ -45,3 +45,17 @@ class Upgrades(unittest.TestCase):
         self.assertIn("自动保存",self.client.get("/studio/trash").text)
         self.post("/studio/restore/1")
         self.assertEqual(self.db.execute("SELECT published FROM posts WHERE id=1").fetchone()[0],0)
+
+
+    def test_panel(self):
+        guest = blog.create_app(self.path,web=True).test_client()
+        guest.get("/")
+        self.assertIn("今日浏览",self.client.get("/studio").text)
+        self.assertEqual(self.db.execute("SELECT hits FROM visits").fetchone()[0],1)
+        with self.db:
+            self.db.execute("INSERT INTO images VALUES('abc','image/png',?)",(b'blob',))
+            self.db.execute("UPDATE site SET bio='/media/abc'")
+        self.assertIn("已引用",self.client.get("/studio/files").text)
+        self.assertEqual(self.post("/studio/files/abc/remove").status_code,409)
+        self.post("/write/1",action="delete")
+        self.assertIn("文章移入回收站",self.client.get("/studio/logs").text)

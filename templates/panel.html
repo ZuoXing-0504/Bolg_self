@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="console wrap">
+<aside><strong>站点管理</strong>
+{% for href,label in [('/studio','概览'),('/studio#articles','文章'),('/write','写文章'),('/studio/trash','回收站'),('/studio/files','文件'),('/admin/comments','评论'),('/admin/users','用户'),('/studio/logs','操作日志'),('/studio#settings','站点设置'),('/admin/mail','发信设置')] if web or href not in ['/admin/users','/admin/mail'] %}
+<a href="{{ href }}" {% if request.path==href %}aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}</aside>
+<div class="panel-body">{% block content %}{% endblock %}</div></div>{% endblock %}
