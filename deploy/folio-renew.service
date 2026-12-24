@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew Folio IP certificate
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/folio-certbot/bin/certbot renew --cert-name folio --quiet --deploy-hook "systemctl reload nginx"

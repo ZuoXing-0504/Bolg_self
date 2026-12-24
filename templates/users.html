@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}用户管理 · {{ site.name }}{% endblock %}
+{% block main %}
+<main class="page user-admin">
+<a class="back" href="/studio">← 写作台</a>
+<h1>用户管理</h1>
+<form method="post" class="user-filter" id="user-filter">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="q" type="search" value="{{ q }}" placeholder="昵称、邮箱或用户 ID" aria-label="搜索用户" maxlength="254">
+<select name="state" aria-label="账号状态">
+{% for val,label in [('all','全部状态'),('active','正常'),('disabled','已停用')] %}
+<option value="{{ val }}" {{ 'selected' if val==state }}>{{ label }}</option>
+{% endfor %}
+</select>
+<button>搜索</button>
+</form>
+<div class="split"><p class="quiet">共 {{ total }} 位注册用户</p>
+{% if q or state!='all' %}<a href="/admin/users">清除筛选</a>{% endif %}</div>
+{% for u in items %}
+<a class="user-row" href="{{ url_for('users.detail',uid=u.id) }}">
+<span class="avatar">{{ u.name[0] }}</span>
+<span class="user-name"><strong>{{ u.name }}</strong> <small>#{{ u.id }}</small><small>{{ u.email or '未绑定邮箱' }}</small></span>
+<span class="user-stats"><span class="user-status{{ ' off' if u.disabled }}">{{ '已停用' if u.disabled else '正常' }}</span><small>{{ u.posts }} 条发言</small></span>
+<span aria-hidden="true">→</span>
+</a>
+{% else %}<p class="quiet empty">{{ '没有匹配的账号。' if q or state!='all' else '还没有注册用户。游客留言可在评论管理中查看。' }}</p>{% endfor %}
+{% if pages>1 %}<div class="pager">
+{% if page>1 %}<button form="user-filter" name="page" value="{{ page-1 }}">上一页</button>{% endif %}
+{{ page }} / {{ pages }}
+{% if page<pages %}<button form="user-filter" name="page" value="{{ page+1 }}">下一页</button>{% endif %}
+</div>{% endif %}
+</main>
+{% endblock %}

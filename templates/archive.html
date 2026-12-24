@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block main %}<main class="page"><h1>文章归档</h1>
+{% for p in posts %}
+{% if loop.changed(p.created[:4]) %}<h2>{{ p.created[:4] }}</h2>{% endif %}
+<a class="row" href="/post/{{ p.id }}"><time>{{ p.created[5:10] }}</time>{{ p.title }}</a>
+{% endfor %}</main>{% endblock %}

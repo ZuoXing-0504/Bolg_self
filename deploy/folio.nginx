@@ -1,0 +1,49 @@
+limit_req_zone $binary_remote_addr zone=folio_login:1m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=folio_post:1m rate=3r/m;
+limit_req_zone $binary_remote_addr zone=folio_member:1m rate=12r/m;
+limit_req_zone $binary_remote_addr zone=folio_react:1m rate=2r/s;
+limit_req_zone $binary_remote_addr zone=folio_mail:1m rate=2r/m;
+server {
+    listen 80;
+    server_name 192.0.2.1;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/folio; }
+    location / { return 308 https://192.0.2.1$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name 192.0.2.1;
+    ssl_certificate /etc/letsencrypt/live/folio/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/folio/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 5m;
+    if ($host != 192.0.2.1) { return 444; }
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    location = /admin/login {
+        limit_req zone=folio_login burst=6 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location ~ ^/(register|signin|me/password)$ {
+        limit_req zone=folio_member burst=8 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location = /comments {
+        limit_req zone=folio_post burst=4 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location = /register/code {
+        limit_req zone=folio_mail burst=2 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location ~ ^/comments/[0-9]+/like$ {
+        limit_req zone=folio_react burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location / { proxy_pass http://127.0.0.1:8080; }
+}

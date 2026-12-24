@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}评论管理 · {{ site.name }}{% endblock %}
+{% block main %}<main class="page">
+<a class="back" href="/studio">← 写作台</a><h1>评论管理</h1>
+<details class="settings"><summary>发言与审核设置</summary>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label><input type="checkbox" name="guests" {{ 'checked' if settings.guests }}> 允许游客发言</label>
+<label><input type="checkbox" name="all" {{ 'checked' if settings.review_all }}> 非博主发言全部先审核</label>
+<label>送审关键词（每行一个）<textarea rows="5" name="keywords" maxlength="3000">{{ settings.keywords }}</textarea></label>
+<p class="quiet">系统还会检查常见链接、手机号、HTML 标签和重复字符。</p><button name="action" value="settings">保存设置</button>
+</form></details>
+<div class="categories">{% for key,title in [('pending','待审核'),('live','已通过'),('hidden','已隐藏')] %}
+<a class="{{ 'on' if key==state }}" href="?state={{ key }}">{{ title }} {{ counts.get(key,0) }}</a>{% endfor %}</div>
+{% for c in items %}
+<div class="record">
+<small>{{ c.title or '留言板' }} · {{ c.created[:16]|replace('T',' ') }} · {{ c.author }}{{ '（游客）' if not c.blogger and not c.member_id }}{% if c.target %} 回复 @{{ c.target }}{% endif %}</small>
+<p>{{ c.content }}</p>
+{% if c.reason and state=='pending' %}<small>{{ c.reason }}</small>{% endif %}
+<form class="actions" method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id }}">
+{% if state!='live' %}<button name="action" value="live">{{ '通过' if state=='pending' else '恢复' }}</button>{% endif %}
+{% if state!='hidden' %}<button class="ghost" name="action" value="hidden">{{ '隐藏整条讨论' if not c.root_id else '隐藏回复' }}</button>{% endif %}
+{% if c.visible %}<a href="/comments/{{ c.id }}">查看对话 ↗</a>{% elif state=='live' %}<small>上级讨论或文章暂不可见</small>{% endif %}
+</form></div>
+{% else %}<p class="empty quiet">这里暂时没有评论。</p>{% endfor %}
+{% if pages>1 %}<div class="pager">{% if page>1 %}<a href="?state={{ state }}&page={{ page-1 }}">上一页</a>{% endif %} {{ page }} / {{ pages }} {% if page<pages %}<a href="?state={{ state }}&page={{ page+1 }}">下一页</a>{% endif %}</div>{% endif %}
+</main>{% endblock %}

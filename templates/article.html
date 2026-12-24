@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title if post else '关于' }} · {{ site.name }}{% endblock %}
+{% block main %}
+<main class="page">
+<a class="back" href="/">← 返回首页</a>
+{% if post %}
+<h1>{{ post.title }}</h1>
+<div class="meta"><b>{{ post.category }}</b>{{ post.created[:10] }} {% if not post.published %}草稿{% endif %}
+{% if discussion %}<a href="#comments">{{ discussion.total }} 条评论</a>{% endif %}
+{% if editor %}<a href="/write/{{ post.id }}">编辑文章 ↗</a>{% endif %}</div>
+{% else %}<h1>关于{{ site.name }}</h1>{% endif %}
+<article>{{ html|safe }}</article>
+{% if discussion %}{% include "comments.html" %}{% endif %}
+</main>
+{% endblock %}

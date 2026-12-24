@@ -1,0 +1,89 @@
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import blog
+
+
+class CommunityTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "test.db"
+        self.app = blog.create_app(path, web=True)
+        self.app.testing = True
+        self.db = blog.connect(path)
+        self.addCleanup(self.db.close)
+        self.guest = self.app.test_client()
+        self.member = self.app.test_client()
+        self.admin = blog.create_app(path, editor=True).test_client()
+        self.pwd = "passphrase-for-test"
+        with self.db:
+            self.db.execute("INSERT INTO members(name,password,version) VALUES(?,?,?)",
+                            ("枫",blog.generate_password_hash(self.pwd),"legacy"))
+        self.post(self.member, "/signin", name="枫", password=self.pwd)
+
+    def post(self, client, url, **data):
+        token = re.search('data-token="(.*?)"',client.get("/guestbook").text)[1]
+        return client.post(url, data=dict(csrf=token, **data))
+
+    def comment(self, client, body, reply=0, pid=0):
+        return self.post(client, "/comments", post=pid, content=body, reply=reply, nickname="远山")
+
+    def test_thread(self):
+        self.comment(self.member,"早上好")
+        self.comment(self.guest,"你好",1)
+        self.comment(self.admin,"欢迎",2)
+        self.comment(self.member,"谢谢",3)
+        self.assertEqual([tuple(x) for x in self.db.execute(
+            "SELECT root_id,reply_to_id FROM comments ORDER BY id")],
+            [(None,None),(1,1),(1,2),(1,3)])
+        self.assertIn("回复 @远山",self.guest.get("/guestbook").text)
+        self.assertIn("你好",self.member.get("/me").text)
+        self.assertIn("谢谢",self.admin.get("/me").text)
+        self.assertEqual(self.post(self.member,"/comments/2/like").json["count"],1)
+        self.assertEqual(self.post(self.member,"/comments/2/like").json["count"],0)
+        for i in range(13):
+            self.comment(self.admin,f"新帖{i}")
+        self.assertIn("早上好",self.guest.get("/comments/4",follow_redirects=True).text)
+        self.post(self.admin,"/admin/comments",action="hidden",id=1)
+        self.assertEqual(self.guest.get("/comments/4").status_code,404)
+        self.assertNotIn("你好",self.member.get("/me").text)
+        self.post(self.admin,"/admin/comments",action="live",id=1)
+        self.assertIn("你好",self.member.get("/me").text)
+
+    def test_review(self):
+        self.comment(self.member,"第一条",pid=1)
+        self.comment(self.guest,"参考 https://example.com",1,1)
+        self.assertNotIn("example.com",self.guest.get("/post/1").text)
+        self.assertNotIn("example.com",self.member.get("/me").text)
+        self.assertIn("example.com",self.admin.get("/admin/comments").text)
+        self.assertEqual(self.post(self.member,"/admin/comments",action="live",id=2).status_code,403)
+        self.post(self.admin,"/admin/comments",action="live",id=2)
+        self.assertIn("example.com",self.member.get("/me").text)
+        self.assertIn("example.com",self.guest.get("/post/1").text)
+        self.comment(self.guest,"跨主题",1,2)
+        self.assertNotIn("跨主题",self.guest.get("/post/2").text)
+        with self.db:
+            self.db.execute("UPDATE posts SET published=0 WHERE id=1")
+        self.assertEqual(self.comment(self.guest,"草稿",pid=1).status_code,404)
+        self.assertNotIn("example.com",self.member.get("/me").text)
+        self.assertEqual(self.guest.get("/comments/1").status_code,404)
+        with self.db:
+            self.db.execute("DELETE FROM posts WHERE id=1")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM comments").fetchone()[0],0)
+
+    def test_user(self):
+        self.assertIn("枫", self.member.get("/me").text)
+        self.post(self.member,"/signout")
+        self.assertEqual(self.member.get("/me").status_code,302)
+        self.post(self.member,"/signin",name="枫",password=self.pwd)
+        self.assertIn("枫", self.member.get("/me").text)
+        self.post(self.admin,"/admin/comments",action="settings",keywords="广告",all="on")
+        self.comment(self.guest,"访客留言")
+        self.comment(self.member,"成员留言")
+        self.assertNotIn("成员留言",self.guest.get("/guestbook").text)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM comments").fetchone()[0],1)
+        self.assertIn("成员留言",self.admin.get("/admin/comments").text)
+        self.assertEqual(self.guest.post("/comments").status_code,403)

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}用户详情 · {{ site.name }}{% endblock %}
+{% block main %}
+<main class="page user-admin">
+<a class="back" href="/admin/users">← 用户管理</a>
+<div class="split"><h1>{{ member.name }}</h1>
+<span class="user-status{{ ' off' if member.disabled }}">{{ '已停用' if member.disabled else '正常' }}</span></div>
+<dl class="user-info"><dt>用户 ID</dt><dd>{{ member.id }}</dd>
+<dt>登录邮箱</dt><dd>{{ member.email or '未绑定邮箱' }}</dd>
+<dt>注册时间</dt><dd>{{ member.joined or '未记录' }}</dd></dl>
+<form method="post" action="{{ url_for('users.change_status',uid=member.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if member.disabled %}
+<button name="action" value="enable">恢复账号</button>
+{% else %}
+<details class="settings user-suspend"><summary>停用账号</summary>
+<p class="quiet">该用户会在所有设备上退出，已有评论和留言会保留。游客发言遵循全站设置。</p>
+<button name="action" value="disable">确认停用</button></details>
+{% endif %}
+</form>
+<div class="split"><h2>发言记录 <small>{{ total }}</small></h2><a href="/admin/comments">评论管理 ↗</a></div>
+{% for c in comments %}
+<div class="record">
+<small>{{ c.title or '留言板' }} · {{ c.created[:16]|replace('T',' ') }} ·
+{% if c.visible %}<a class="back" href="/comments/{{ c.id }}">查看对话 ↗</a>
+{% elif c.state=='pending' %}待审核{% elif c.state=='hidden' %}已隐藏{% else %}暂不可见{% endif %}</small>
+<p>{{ c.content }}</p></div>
+{% else %}<p class="quiet">该用户还没有发言。</p>{% endfor %}
+{% if pages>1 %}<div class="pager">
+{% if page>1 %}<a href="?page={{ page-1 }}">上一页</a>{% endif %} {{ page }} / {{ pages }}
+{% if page<pages %}<a href="?page={{ page+1 }}">下一页</a>{% endif %}</div>{% endif %}
+</main>
+{% endblock %}

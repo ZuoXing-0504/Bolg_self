@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}发信设置 · {{ site.name }}{% endblock %}
+{% block main %}<main class="page">
+<a class="back" href="/studio">← 写作台</a>
+<h1>发信设置</h1>
+<p class="notice">{{ '邮箱注册已开启 · ' ~ sender if sender else '尚未配置，暂时关闭新用户注册。' }}</p>
+<h2>QQ 邮箱</h2>
+<p>在 QQ 邮箱网页版的「设置 → 账号与安全」中开启 SMTP 服务，生成独立授权码。收件人能看到此发件地址。</p>
+<form method="post" autocomplete="off">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>发件邮箱<input type="email" name="sender" placeholder="例如 123456@qq.com" value="{{ sender }}" required maxlength="254"></label>
+<label>SMTP 授权码<input type="password" name="secret" autocomplete="new-password" required maxlength="80" placeholder="切勿填写 QQ 登录密码"></label>
+<p class="quiet">使用 smtp.qq.com 端口 465 加密连接。系统会向上方邮箱发送一封测试信，成功后保存并开启注册。授权码不会随数据库备份下载。</p>
+{% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+<br><button name="action" value="save">发送测试邮件并启用</button>
+</form>
+{% if sender %}<details class="settings"><summary>停用发信</summary>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><p>已有账号仍可登录。</p>
+<button name="action" value="disable">移除配置并暂停注册</button></form></details>{% endif %}
+</main>{% endblock %}

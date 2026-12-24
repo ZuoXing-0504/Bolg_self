@@ -1,0 +1,18 @@
+[Unit]
+Description=Folio public blog
+After=network.target
+
+[Service]
+User=folio
+WorkingDirectory=/opt/folio
+ExecStart=/opt/folio/venv/bin/python -B blog.py web --port 8080
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/folio/data
+ProtectHome=true
+PrivateTmp=true
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% set heading='注册账号' if signup else '用户登录' %}
+{% block title %}{{ heading }} · {{ site.name }}{% endblock %}
+{% block main %}
+<main class="auth"><div class="auth-art"></div><section>
+<h1>{{ heading }}</h1>
+{% if not enabled %}<p class="notice">发信服务尚未启用，暂时无法注册。已有账号可正常登录。</p>{% else %}
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if signup %}
+<label>邮箱<input type="email" name="email" value="{{ email }}" autocomplete="email" required maxlength="254" placeholder="用于验证和登录，评论中不公开"></label>
+<div class="code-line"><input name="code" aria-label="邮箱验证码" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="6 位验证码"><button type="button" id="send-code">发送验证码</button></div>
+<p id="mail-status" role="status"></p>
+<label>公开昵称<input name="name" value="{{ name }}" maxlength="18" required autocomplete="nickname" placeholder="汉字、字母、数字、下划线或短横线"></label>
+{% else %}
+<label>邮箱或旧用户名<input name="name" value="{{ name }}" maxlength="254" required autocomplete="username" placeholder="新账号请使用注册邮箱"></label>
+{% endif %}
+<label>密码<input name="password" type="password" minlength="10" maxlength="128" required autocomplete="{{ 'new-password' if signup else 'current-password' }}" placeholder="至少 10 位"></label>
+{% if signup %}<label>确认密码<input name="repeat" type="password" required autocomplete="new-password" minlength="10" maxlength="128"></label>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<button>{{ '注册并登录' if signup else '登录' }}</button></form>
+{% endif %}
+<p>{{ '已有账号？' if signup else '还没有账号？' }} <a class="back" href="{{ '/signin' if signup else '/register' }}{% if 'post' in request.args %}?post={{ request.args.get('post',0)|int }}{% endif %}">{{ '去登录' if signup else '注册账号' }}</a></p>
+</section></main>{% endblock %}

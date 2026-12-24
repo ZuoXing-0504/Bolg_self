@@ -1,0 +1,368 @@
+import argparse
+import os
+import secrets
+import sqlite3
+import tempfile
+from datetime import datetime, timezone, timedelta
+from werkzeug.security import check_password_hash, generate_password_hash
+from pathlib import Path
+
+from flask import Flask, Response, abort, g, redirect, render_template, request, url_for, session, send_file
+from markdown_it import MarkdownIt
+from waitress import serve
+import community
+import mail_signup
+import user_admin
+
+ROOT = Path(__file__).resolve().parent
+DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
+markdown = MarkdownIt("commonmark", {"html": False, "breaks": True}).enable("table")
+
+
+def now():
+    return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
+
+
+def connect(path):
+    conn = sqlite3.connect(path, timeout=8)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def initialize(path):
+    from sample import SITE, POSTS
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = connect(path)
+    try:
+        with db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS site (
+                    id INTEGER PRIMARY KEY, name TEXT, subtitle TEXT, bio TEXT);
+                CREATE TABLE IF NOT EXISTS posts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, category TEXT,
+                    summary TEXT, body TEXT, published INTEGER, created TEXT, cover TEXT);
+                CREATE TABLE IF NOT EXISTS images (
+                    key TEXT PRIMARY KEY, mime TEXT, content BLOB);
+                CREATE TABLE IF NOT EXISTS admin (
+                    id INTEGER PRIMARY KEY CHECK (id=1), password TEXT NOT NULL,
+                    version TEXT NOT NULL, initial INTEGER NOT NULL);
+            """)
+            db.executescript(community.SCHEMA)
+            mail_signup.initialize(db)
+            user_admin.initialize(db)
+            if not db.execute("SELECT 1 FROM site").fetchone():
+                db.execute("INSERT INTO site VALUES (1,?,?,?)", SITE)
+                db.executemany("""INSERT INTO posts
+                    (title,category,summary,body,published,created,cover)
+                    VALUES (?,?,?,?,1,?,?)""", POSTS)
+    finally:
+        db.close()
+
+
+def backup(path=DATABASE):
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    folder = ROOT / "backups"
+    folder.mkdir(exist_ok=True)
+    output = folder / datetime.now().strftime("blog-%Y%m%d-%H%M%S-%f.sqlite3")
+    src, dest = connect(path), connect(output)
+    try:
+        src.backup(dest)
+        if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("备份完整性校验失败")
+    finally:
+        src.close()
+        dest.close()
+    return output
+
+
+def set_password(db, encoded, initial=True):
+    with db:
+        db.execute("INSERT OR REPLACE INTO admin VALUES(1,?,?,?)",
+                   (encoded, secrets.token_hex(24), int(initial)))
+
+
+def create_app(path=DATABASE, editor=False, web=False):
+    initialize(path)
+    app = Flask(__name__)
+    app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
+    app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
+    app.config.update(SECRET_KEY=secrets.token_bytes(32),
+                      SESSION_COOKIE_NAME="__Host-folio" if web else "folio_local",
+                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=web,
+                      SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
+    if editor:
+        app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
+
+    @app.before_request
+    def before():
+        if editor and request.remote_addr not in {"127.0.0.1", "::1", "localhost"}:
+            abort(403)
+        if request.endpoint == "static":
+            return
+        g.db = connect(path)
+        g.editor = editor
+        if web:
+            g.account = g.db.execute("SELECT * FROM admin WHERE id=1").fetchone()
+            g.signed_in = bool(g.account and session.get("version") == g.account["version"])
+            g.editor = g.signed_in and not g.account["initial"]
+            if request.blueprint != "social" and request.endpoint not in {
+                    None, "home", "archive", "about", "article", "image", "login", "admin"}:
+                if not g.signed_in:
+                    if request.method == "POST":
+                        abort(403)
+                    return redirect(url_for("login"))
+                if not g.editor and request.endpoint not in {"change_password", "logout"}:
+                    return redirect(url_for("change_password"))
+        if request.method == "POST" and (not (web or editor) or not session.get("csrf")
+                or request.form.get("csrf") != session["csrf"]):
+            abort(403)
+        if web or editor:
+            community.load_identity()
+
+    @app.teardown_appcontext
+    def cleanup(error):
+        db = g.pop("db", None)
+        if db is not None:
+            db.close()
+
+    @app.after_request
+    def headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' https: data:; object-src 'none'; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        response.headers["Referrer-Policy"] = "same-origin"
+        if request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.context_processor
+    def common():
+        needs_token = web or editor
+        return dict(site=g.db.execute("SELECT * FROM site WHERE id=1").fetchone(),
+                    editor=g.editor, web=web, year=now()[:4],
+                    csrf=session.setdefault("csrf", secrets.token_hex(32)) if needs_token else "")
+
+    @app.get("/")
+    def home():
+        q = request.args.get("q", "").strip()[:80]
+        category = request.args.get("category", "")
+        cats = g.db.execute("""SELECT DISTINCT category FROM posts
+            WHERE published=1 ORDER BY category""").fetchall()
+        posts = g.db.execute("""SELECT id,title,category,summary,created,cover FROM posts
+            WHERE published=1 AND (?='' OR category=?)
+            AND instr(lower(title||summary||category||body), lower(?))>0
+            ORDER BY created DESC,id DESC""", (category, category, q)).fetchall()
+        return render_template("home.html", posts=posts, cats=cats, q=q, category=category)
+
+    @app.get("/archive")
+    def archive():
+        posts = g.db.execute("""SELECT id,title,category,created FROM posts
+            WHERE published=1 ORDER BY created DESC,id DESC""").fetchall()
+        return render_template("archive.html", posts=posts)
+
+    @app.get("/about")
+    def about():
+        bio = g.db.execute("SELECT bio FROM site").fetchone()[0]
+        return render_template("article.html", post=None, html=markdown.render(bio))
+
+    def find_post(pid):
+        row = g.db.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
+        if row is None or (not g.editor and not row["published"]):
+            abort(404)
+        return row
+
+    @app.get("/post/<int:pid>")
+    def article(pid):
+        post = find_post(pid)
+        discussion = community.discussion(pid) if (web or editor) and post["published"] else None
+        return render_template("article.html", post=post, html=markdown.render(post["body"]),
+                               discussion=discussion)
+
+    @app.get("/media/<key>")
+    def image(key):
+        if not g.editor and not g.db.execute("""SELECT 1 FROM posts
+            WHERE published=1 AND instr(body,?)>0 UNION ALL SELECT 1 FROM site
+            WHERE instr(bio,?)>0 LIMIT 1""", (request.path, request.path)).fetchone():
+            abort(404)
+        row = g.db.execute("SELECT * FROM images WHERE key=?", (key,)).fetchone()
+        if not row:
+            abort(404)
+        return Response(row["content"], mimetype=row["mime"])
+
+    if web:
+        register_admin(app)
+        app.register_blueprint(user_admin.users)
+        app.add_url_rule("/admin/mail", "mail_settings", mail_signup.configure, methods=["GET","POST"])
+    if editor or web:
+        register_editor(app, find_post)
+        app.register_blueprint(community.social)
+        app.register_blueprint(community.moderation)
+    return app
+
+
+def register_admin(app):
+    @app.post("/admin/backup")
+    def download_backup():
+        # Keep the temporary file private and stream it without loading it into RAM.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "blog.sqlite3"
+            dest = connect(path)
+            try:
+                g.db.backup(dest)
+                dest.execute("PRAGMA secure_delete=ON")
+                with dest:
+                    dest.execute("DELETE FROM admin")
+                    dest.execute("DELETE FROM signup_codes")
+                    dest.execute("DELETE FROM mail_events")
+                dest.execute("VACUUM")
+                if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    abort(500)
+            finally:
+                dest.close()
+            stream = tempfile.TemporaryFile()
+            import shutil
+            with path.open("rb") as src:
+                shutil.copyfileobj(src, stream)
+            stream.seek(0)
+        return send_file(stream, mimetype="application/octet-stream", as_attachment=True,
+                         download_name=datetime.now().strftime("blog-%Y%m%d-%H%M%S.sqlite3"))
+
+    @app.get("/admin")
+    @app.get("/admin/")
+    def admin():
+        return redirect(url_for("studio" if g.signed_in else "login"))
+
+    @app.route("/admin/login", methods=["GET", "POST"])
+    def login():
+        if g.signed_in:
+            return redirect(url_for("studio"))
+        if request.method == "POST":
+            password = request.form.get("password", "")
+            if (g.account and 0 < len(password) <= 256
+                    and check_password_hash(g.account["password"], password)
+                    and request.form.get("username") == "admin"):
+                session.clear()
+                session.permanent = True
+                session["version"] = g.account["version"]
+                return redirect(url_for("change_password" if g.account["initial"] else "studio"))
+            return render_template("login.html", error="账号或密码有误，请重新输入。"), 401
+        return render_template("login.html")
+
+    @app.route("/admin/password", methods=["GET", "POST"])
+    def change_password():
+        error = ""
+        if request.method == "POST":
+            old = request.form["current"]
+            password = request.form["password"]
+            if not check_password_hash(g.account["password"], old):
+                error = "当前密码不正确。"
+            elif not 12 <= len(password) <= 256 or password == old or not password.strip():
+                error = "请使用不同于当前密码的 12 至 256 位新密码。"
+            elif password != request.form["repeat"]:
+                error = "两次输入的新密码不一致。"
+            else:
+                set_password(g.db, generate_password_hash(password), initial=False)
+                session.clear()
+                session.permanent = True
+                session["version"] = g.db.execute("SELECT version FROM admin").fetchone()[0]
+                return redirect(url_for("studio"))
+        return render_template("login.html", changing=True, error=error,
+                               initial=g.account["initial"])
+
+    @app.post("/admin/logout")
+    def logout():
+        with g.db:
+            g.db.execute("UPDATE admin SET version=? WHERE version=?",
+                         (secrets.token_hex(24), session["version"]))
+        session.clear()
+        return redirect(url_for("login"))
+
+
+def register_editor(app, find_post):
+    @app.route("/studio", methods=["GET", "POST"])
+    def studio():
+        if request.method == "POST":
+            name = request.form["name"].strip()
+            if not name:
+                abort(400)
+            with g.db:
+                g.db.execute("UPDATE site SET name=?,subtitle=?,bio=? WHERE id=1",
+                             (name, request.form["subtitle"], request.form["bio"]))
+            return redirect(url_for("home"))
+        rows = g.db.execute("SELECT id,title,published FROM posts ORDER BY id DESC").fetchall()
+        pending = g.db.execute("SELECT count(*) FROM comments WHERE state='pending'").fetchone()[0]
+        return render_template("studio.html", posts=rows, pending=pending)
+
+    @app.route("/write", methods=["GET", "POST"])
+    @app.route("/write/<int:pid>", methods=["GET", "POST"])
+    def write(pid=None):
+        post = find_post(pid) if pid is not None else None
+        if request.method == "GET":
+            return render_template("write.html", post=post)
+        f = request.form
+        if f.get("action") == "delete" and post:
+            with g.db:
+                g.db.execute("DELETE FROM posts WHERE id=?", (pid,))
+            return redirect(url_for("studio"))
+        fields = (f["title"].strip(), f["category"].strip() or "随笔",
+                  f["summary"].strip() or f["body"].strip()[:64], f["body"].strip(),
+                  int(f.get("action") == "publish"), f["cover"])
+        if not fields[0] or not fields[3]:
+            abort(400)
+        created = post["created"] if post and post["published"] else now()
+        with g.db:
+            if post:
+                g.db.execute("""UPDATE posts SET title=?,category=?,summary=?,body=?,
+                    published=?,cover=?,created=? WHERE id=?""", (*fields, created, pid))
+            else:
+                pid = g.db.execute("""INSERT INTO posts
+                    (title,category,summary,body,published,cover,created)
+                    VALUES (?,?,?,?,?,?,?)""", (*fields, created)).lastrowid
+        return redirect(url_for("article", pid=pid))
+
+    @app.post("/upload")
+    def upload():
+        raw = request.files["image"].read()
+        if raw.startswith(bytes.fromhex("89504e470d0a1a0a")):
+            mime = "image/png"
+        elif raw.startswith(bytes.fromhex("ffd8ff")):
+            mime = "image/jpeg"
+        elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            mime = "image/webp"
+        else:
+            abort(400)
+        key = secrets.token_hex(16)
+        with g.db:
+            g.db.execute("INSERT INTO images VALUES (?,?,?)", (key, mime, raw))
+        return {"url": url_for("image", key=key)}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=["local", "public", "backup", "web", "reset"], default="local", nargs="?")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int)
+    args = parser.parse_args()
+    if args.mode == "backup":
+        print(backup())
+    elif args.mode == "reset":
+        from getpass import getpass
+        password = getpass("New temporary password: ")
+        if len(password) < 12 or password != getpass("Confirm: "):
+            parser.error("Require matching passwords of at least 12 characters")
+        initialize(DATABASE)
+        db = connect(DATABASE)
+        set_password(db, generate_password_hash(password))
+        db.close()
+    else:
+        edit = args.mode == "local"
+        port = args.port or (8765 if edit else 8080)
+        print(f"http://127.0.0.1:{port}/", flush=True)
+        serve(create_app(editor=edit, web=args.mode == "web"),
+              host=args.host if args.mode == "public" else "127.0.0.1",
+              port=port, threads=3, url_scheme="https" if args.mode == "web" else "http",
+              max_request_body_size=5 * 1024 * 1024)

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ '设置密码' if changing else '管理登录' }} · {{ site.name }}{% endblock %}
+{% block main %}
+<main class="auth">
+<div class="auth-art" aria-hidden="true"></div>
+<section>
+<h1>{{ ('设置新密码' if initial else '修改密码') if changing else '管理员登录' }}</h1>
+{% if initial %}<p>首次登录，请先将初始密码更换为自己的密码。</p>{% endif %}
+<form method="post"{% if not changing %} autocomplete="off"{% endif %}>
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if changing %}
+<label>{{ '初始密码' if initial else '当前密码' }}<input type="password" name="current" autocomplete="current-password" required maxlength="256"></label>
+<label>新密码<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="至少 12 位"></label>
+<label>确认新密码<input type="password" name="repeat" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+{% else %}
+<label>用户名<input type="text" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="64" autofocus></label>
+<label>密码<input type="password" name="password" autocomplete="off" required maxlength="256"></label>
+{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<button>{{ '保存并进入写作台' if changing else '登录写作台' }}</button>
+</form>
+{% if changing %}<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">退出登录</button></form>{% endif %}
+</section>
+</main>{% endblock %}

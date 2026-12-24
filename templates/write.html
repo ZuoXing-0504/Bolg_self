@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block main %}<main class="page"><a class="back" href="/studio">← 写作台</a>
+<h1>{{ '编辑文章' if post else '写文章' }}</h1>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>标题<input name="title" value="{{ post.title or '' }}" required maxlength="120"></label>
+<label>分类<input name="category" value="{{ post.category or '随笔' }}" maxlength="18"></label>
+<label>封面<select name="cover">
+{% for val,name in [('forest','松林'),('sunset','落日'),('lake','湖泊')] %}
+<option value="{{ val }}" {% if post.cover==val %}selected{% endif %}>{{ name }}</option>
+{% endfor %}</select></label>
+<label>摘要<input name="summary" value="{{ post.summary or '' }}" placeholder="留空时截取正文开头" maxlength="150"></label>
+<label>正文（Markdown）<textarea rows="16" name="body" required>{{ post.body or '' }}</textarea></label>
+<label>插入图片（PNG、JPG、WebP，单张小于 5 MB）<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<div class="actions">
+<button name="action" value="draft" class="ghost">{{ '转为草稿' if post and post.published else '保存草稿' }}</button>
+<button name="action" value="publish">{{ '更新文章' if post and post.published else '发布文章' }}</button>
+{% if post %}<button name="action" value="delete" class="danger" formnovalidate>删除</button>{% endif %}
+</div></form></main>{% endblock %}

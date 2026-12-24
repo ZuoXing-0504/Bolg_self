@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}写作台 · {{ site.name }}{% endblock %}
+{% block main %}<main class="page">
+{% if web %}<div class="account-actions">
+<a href="/admin/users">用户管理</a>
+<a href="/admin/mail">发信设置</a>
+<a href="/admin/comments">评论管理{% if pending %} · {{ pending }} 待审核{% endif %}</a>
+<form method="post" action="/admin/backup"><input type="hidden" name="csrf" value="{{ csrf }}"><button>下载备份</button></form>
+<a href="/admin/password">修改密码</a>
+<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>退出登录</button></form>
+</div>{% endif %}
+<div class="actions"><h1>写作台</h1><a class="button" href="/write">＋ 写文章</a></div>
+{% for p in posts %}
+<a class="row" href="/write/{{ p.id }}"><small>{{ '已发布' if p.published else '草稿' }}</small>{{ p.title }}</a>
+{% endfor %}
+<h2>站点设置</h2>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>博客名称<input name="name" value="{{ site.name }}" required maxlength="16"></label>
+<label>首页简介<input name="subtitle" value="{{ site.subtitle }}" maxlength="56"></label>
+<label>关于页（Markdown）<textarea rows="6" name="bio">{{ site.bio }}</textarea></label>
+<button>保存设置</button></form></main>{% endblock %}

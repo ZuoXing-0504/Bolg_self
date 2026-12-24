@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% block title %}留言板 · {{ site.name }}{% endblock %}
+{% block main %}
+<main class="page board">
+<div class="board-art"><h1>留言板</h1><p>见字如面，欢迎留信。</p></div>
+{% include 'comments.html' %}
+</main>{% endblock %}

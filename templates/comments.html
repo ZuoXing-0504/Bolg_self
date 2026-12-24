@@ -1,0 +1,47 @@
+{% set d=discussion %}
+{% set enabled=g.actor or d.settings.guests %}
+{% macro item(c) %}
+<div class="comment" id="c{{ c.id }}">
+ <div class="avatar {{ 'owner' if c.blogger else 'guest' if not c.member_id }}" aria-hidden="true">{{ c.author[0] }}</div>
+ <div class="message">
+  <div class="byline"><strong>{{ c.author }}</strong>{% if not c.blogger and not c.member_id %}<small>游客</small>{% endif %}
+  {% if c.reply_to_id %}{% if c.target %}<a class="mention" href="#c{{ c.reply_to_id }}">回复 @{{ c.target }}</a>{% else %}<small>原回复已隐藏</small>{% endif %}{% endif %}
+  <time datetime="{{ c.created }}">{{ c.created[5:16]|replace('T',' ') }}</time></div>
+  <p>{{ c.content }}</p>
+  <div class="comment-actions">
+   <button type="button" class="like" data-id="{{ c.id }}" aria-label="点赞" aria-pressed="{{ 'true' if c.liked else 'false' }}"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.7"><path d="M12 21C8 17 2 13 2 7.9 2 2.6 8.2 1 12 5.5 15.8 1 22 2.6 22 7.9 22 13 16 17 12 21Z"/></svg><span>{{ c.likes }}</span></button>
+   {% if enabled %}<button type="button" class="reply" data-id="{{ c.id }}" data-name="{{ c.author }}">回复</button>{% endif %}
+  </div>
+ </div>
+</div>
+{% endmacro %}
+<section id="comments" data-token="{{ csrf }}">
+<div class="split"><h2>{{ '评论' if d.pid else '全部留言' }} <small>{{ d.total }}</small></h2>
+{% if g.editor %}<a href="/admin/comments">评论管理 ↗</a>
+{% elif not g.member %}<a href="/signin?post={{ d.pid }}">登录后接收回复 ↗</a>{% endif %}</div>
+{% for msg in get_flashed_messages() %}<p class="notice" role="status">{{ msg }}</p>{% endfor %}
+<div id="composer-slot">
+{% if enabled %}
+<form id="composer" action="/comments" method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="post" value="{{ d.pid }}">
+<input type="hidden" name="reply" value="0">
+<div id="reply-target" hidden><span></span><button type="button" id="cancel-reply">取消回复</button></div>
+<textarea rows="3" name="content" maxlength="1000" required aria-label="内容" placeholder="{{ '分享你的看法…' if d.pid else '来过这里，想留下点什么？' }}"></textarea>
+<div class="split">
+{% if not g.actor %}<input required name="nickname" placeholder="游客昵称" aria-label="游客昵称" maxlength="18" autocomplete="nickname" value="{{ session.get('nickname','') }}">
+{% else %}<span>{{ '博主' if g.editor else g.member.name }}</span>{% endif %}
+<button class="submit">{{ '发表评论' if d.pid else '发布留言' }}</button></div>
+<p class="form-error" role="alert"></p></form>
+{% else %}<p class="notice">请先<a href="/signin?post={{ d.pid }}">登录</a>或<a href="/register?post={{ d.pid }}">注册</a>后发言。</p>{% endif %}
+</div>
+{% for root,replies in d.threads %}<div class="thread">
+{{ item(root) }}
+{% if replies %}<div class="replies">
+{% for c in replies[:4] %}{{ item(c) }}{% endfor %}
+{% if replies|length > 4 %}<details {{ 'open' if d.focus==root.id }}><summary>还有 {{ replies|length - 4 }} 条回复</summary>
+{% for c in replies[4:] %}{{ item(c) }}{% endfor %}</details>{% endif %}
+</div>{% endif %}
+</div>{% else %}<p class="quiet empty">{{ '还没有评论，欢迎分享你的想法。' if d.pid else '还没有留言，来写第一条吧。' }}</p>{% endfor %}
+{% if d.pages>1 %}<div class="pager">{% if d.page>1 %}<a href="?page={{ d.page-1 }}#comments">上一页</a>{% endif %} {{ d.page }} / {{ d.pages }} {% if d.page<d.pages %}<a href="?page={{ d.page+1 }}#comments">下一页</a>{% endif %}</div>{% endif %}
+</section>
