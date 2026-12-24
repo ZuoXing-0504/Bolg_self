@@ -10,7 +10,9 @@
 <input type="hidden" name="base" value="{{ post.updated_at if post else '' }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label>标题<input name="title" value="{{ draft.title or '' }}" required maxlength="120"></label>
-<label>分类<input name="category" value="{{ draft.category or '随笔' }}" maxlength="18"></label>
+<label>分类<input list="categories" name="category" value="{{ draft.category or '随笔' }}" maxlength="18"></label>
+<datalist id="categories">{% for c in categories %}<option value="{{ c.category }}">{% endfor %}</datalist>
+<label>标签<input name="tags" placeholder="空格或逗号分隔，最多 10 个" value="{{ labels }}"></label>
 <label>封面<select name="cover">
 {% for val,name in [('forest','松林'),('sunset','落日'),('lake','湖泊')] %}
 <option value="{{ val }}" {% if draft.cover==val %}selected{% endif %}>{{ name }}</option>
@@ -20,8 +22,12 @@
 <small id="saved" role="status"></small></div>
 <label>正文（Markdown）<textarea rows="16" name="body" required>{{ draft.body or '' }}</textarea></label>
 <article id="preview" hidden></article><label>插入图片（PNG、JPG、WebP，单张小于 5 MB）<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<label class="pin"><input type="checkbox" name="pinned" value="1" {{ 'checked' if pinned }}> 首页置顶</label>
+{% if not post or not post.published %}<label>定时发布（北京时间）<input type="datetime-local" name="due" value="{{ due }}"></label>
+<small>选择时间后点击“定时发布”。保存草稿会取消已有定时任务。</small>{% endif %}
 <div class="actions">
 <button name="action" value="draft" class="ghost">{{ '转为草稿' if post and post.published else '保存草稿' }}</button>
+{% if not post or not post.published %}<button type="submit" name="action" value="schedule" class="ghost">定时发布</button>{% endif %}
 <button name="action" value="publish">{{ '更新文章' if post and post.published else '发布文章' }}</button>
-{% if post %}<button name="action" value="delete" class="danger" formnovalidate>移入回收站</button>{% endif %}
+{% if post %}<a href="/studio/export/{{ post.id }}.md">导出 Markdown</a><button name="action" value="delete" class="danger" formnovalidate>移入回收站</button>{% endif %}
 </div></form></main>{% endblock %}

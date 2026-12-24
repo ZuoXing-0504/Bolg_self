@@ -14,8 +14,17 @@
 <h2>近 14 天浏览量</h2>
 <div class="trend">{% for day,num in series %}<div title="{{ day }} · {{ num }}">{{ num }}<progress max="{{ peak }}" value="{{ num }}"></progress><small>{{ day[-2:] }}</small></div>{% endfor %}</div>
 <h2 id="articles">文章管理</h2>
+<details class="settings"><summary>导入 Markdown</summary>
+<form method="post" action="/studio/import" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>UTF-8 文件，限 1 MB<input type="file" name="source" accept=".md,.markdown" required></label>
+<button>导入为新草稿</button></form></details>
+{% if posts %}<details class="settings"><summary>批量修改分类</summary>
+<form action="/studio/category" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>原分类<select name="source">{% for name,items in posts|groupby("category",case_sensitive=true) %}<option value="{{ name }}">{{ name }}（{{ items|length }} 篇）</option>{% endfor %}</select></label>
+<label>新分类名称<input name="target" required maxlength="18"></label>
+<p class="quiet">会更新该分类下所有文章和草稿，填写已有分类名可合并。</p><button>确认修改分类</button></form></details>{% endif %}
 {% for p in posts %}
-<a class="row" href="/write/{{ p.id }}"><small>{{ '已发布' if p.published else '草稿' }}</small>{{ p.title }}</a>
+<a class="row" href="/write/{{ p.id }}"><small>{{ '置顶 · ' if p.pinned }}{{ '已发布' if p.published else '定时 ' ~ p.due[:16]|replace('T',' ') if p.due else '草稿' }}</small>{{ p.title }}</a>
 {% endfor %}
 <p><a href="/studio/trash" class="back">回收站</a></p><h2 id="settings">站点设置</h2>
 <form method="post">

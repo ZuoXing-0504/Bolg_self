@@ -30,11 +30,13 @@ if (writer) {
   const saved = document.querySelector('#saved')
   const preview = document.querySelector('#preview')
   const cacheKey = 'folio-write-' + writer.elements.workspace.value
-  const fields = ['title','body','summary','cover','category']
+  const fields = ['title','body','summary','cover','category','due','pinned','tags'].filter(k => writer.elements[k])
   try {
     const cached = JSON.parse(sessionStorage.getItem(cacheKey))
     if (cached && confirm('恢复此窗口尚未同步的草稿吗？')) {
-      fields.forEach(key => writer.elements[key].value = cached[key])
+      fields.forEach(key => {
+        if (key in cached) writer.elements[key][key === 'pinned' ? 'checked' : 'value'] = cached[key]
+      })
     }
   } catch {}
   let timer, dirty = false, generation = 0, saving = Promise.resolve()
@@ -59,7 +61,7 @@ if (writer) {
   writer.addEventListener('input', () => {
     dirty = true
     try { sessionStorage.setItem(cacheKey, JSON.stringify(Object.fromEntries(
-      fields.map(key => [key,writer.elements[key].value])))) } catch {}
+      fields.map(key => [key,writer.elements[key][key === 'pinned' ? 'checked' : 'value']])))) } catch {}
     const current = ++generation
     clearTimeout(timer)
     saved.textContent = '正在编辑…'
@@ -83,6 +85,14 @@ if (writer) {
   })
   writer.addEventListener('submit', async e => {
     e.preventDefault()
+    if (e.submitter?.value === 'schedule') {
+      const value = writer.elements.due.value
+      if (!value || Date.parse(value + '+08:00') <= Date.now()) {
+        alert('请先选择将来的发布时间（北京时间）。')
+        writer.elements.due.focus()
+        return
+      }
+    }
     clearTimeout(timer)
     generation++
     await saving

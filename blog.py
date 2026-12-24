@@ -19,6 +19,7 @@ import user_admin
 import dashboard
 import accounts
 import interactions
+import publishing
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
@@ -84,6 +85,8 @@ def set_password(db, encoded, initial=True):
 def create_app(path=DATABASE, editor=False, web=False, url=None):
     open_db = storage.backend(path,url)
     app = Flask(__name__)
+    if url:
+        app.extensions["folio_database"] = open_db
     reading.discovery(app)
     app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
     app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
@@ -149,19 +152,23 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
     def home():
         q = request.args.get("q", "").strip()[:80]
         category = request.args.get("category", "")
+        tag = request.args.get("tag","")[:20]
+        labels = community.rows("""SELECT DISTINCT label FROM tags t JOIN posts p ON p.id=t.post_id
+            WHERE published=1 ORDER BY label""")
         cats = g.db.execute("""SELECT DISTINCT category FROM posts
             WHERE published=1 ORDER BY category""").fetchall()
         page = min(100000,max(1,request.args.get("page",1,type=int)))
         posts = community.rows("""SELECT p.id,title,category,summary,published_at AS created,cover,
-            coalesce(v.hits,0) AS hits, count(*) OVER() AS total,
+            coalesce(pub.pinned,0) AS pinned,coalesce(v.hits,0) AS hits, count(*) OVER() AS total,
             (SELECT count(*) FROM visible_comments c WHERE c.post_id=p.id) AS comments
-            FROM posts p LEFT JOIN post_views v ON v.post_id=p.id
+            FROM posts p LEFT JOIN post_views v ON v.post_id=p.id LEFT JOIN publishing pub ON pub.post_id=p.id
             WHERE published=1 AND (?='' OR category=?)
             AND instr(lower(title||summary||category||body), lower(?))>0
-            ORDER BY published_at DESC,p.id DESC LIMIT 7 OFFSET ?""",category,category,q,(page-1)*7)
+            AND (?='' OR EXISTS(SELECT 1 FROM tags t WHERE t.post_id=p.id AND t.label=?))
+            ORDER BY coalesce(pub.pinned,0) DESC,published_at DESC,p.id DESC LIMIT 7 OFFSET ?""",category,category,q,tag,tag,(page-1)*7)
         total = posts[0]["total"] if posts else 0
         return render_template("home.html",posts=posts,cats=cats,q=q,category=category,
-                               page=page,total=total,pages=(total+6)//7)
+                               page=page,total=total,labels=labels,tag=tag,pages=(total+6)//7)
 
     @app.get("/archive")
     def archive():
@@ -191,7 +198,7 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
                 post["published_at"],pid)
         related = community.rows("""SELECT id,title FROM posts WHERE published=1 AND category=? AND id<>?
             ORDER BY published_at DESC,id DESC LIMIT 3""",post["category"],pid)
-        return render_template("article.html", post=post, html=html, toc=toc,related=related,
+        return render_template("article.html", post=post, html=html, toc=toc,related=related,labels=publishing.labels_for(pid),
                                older=adjacent("<","DESC"),newer=adjacent(">","ASC"),
                                hits=community.one("SELECT coalesce(sum(hits),0) FROM post_views WHERE post_id=?",pid)[0],
                                author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=?",pid),
@@ -300,6 +307,7 @@ def register_admin(app):
 
 
 def register_editor(app, find_post):
+    publishing.register(app,find_post)
     @app.route("/studio", methods=["GET", "POST"])
     def studio():
         if request.method == "POST":
@@ -310,7 +318,8 @@ def register_editor(app, find_post):
                 g.db.execute("UPDATE site SET name=?,subtitle=?,bio=? WHERE id=1",
                              (name, request.form["subtitle"], request.form["bio"]))
             return redirect(url_for("home"))
-        rows = g.db.execute("SELECT id,title,published FROM posts WHERE trashed IS NULL ORDER BY id DESC").fetchall()
+        rows = community.rows("""SELECT p.id,p.title,p.published,p.category,o.due,o.pinned
+            FROM posts p LEFT JOIN publishing o ON o.post_id=p.id WHERE trashed IS NULL ORDER BY p.id DESC""")
         pending = g.db.execute("SELECT count(*) FROM comments WHERE state='pending'").fetchone()[0]
         return render_template("studio.html", posts=rows, pending=pending, **dashboard.stats(now()[:10]))
 
@@ -349,6 +358,9 @@ def register_editor(app, find_post):
                     ON CONFLICT(token) DO UPDATE SET title=excluded.title,category=excluded.category,
                     summary=excluded.summary,body=excluded.body,cover=excluded.cover,saved=excluded.saved""",
                     (token,slot,*values,now()))
+                g.db.execute("""INSERT INTO workspace_options VALUES(?,?,?,?)
+                    ON CONFLICT(token) DO UPDATE SET labels=excluded.labels,pinned=excluded.pinned,due=excluded.due""",
+                    (token,request.form.get("tags",""),int("pinned" in request.form),request.form.get("due","")))
             return {"ok":True}
         if not slot:
             abort(400)
@@ -380,16 +392,31 @@ def register_editor(app, find_post):
             elif request.args.get("rev"):
                 draft = g.db.execute("SELECT * FROM revisions WHERE post_id=? AND id=?",
                                      (pid,request.args["rev"])).fetchone() or post
-            return render_template("write.html",post=post, draft=draft, history=history, autosaved=autosaved,saved=saved,workspace=token or secrets.token_hex(16))
+            return render_template("write.html",post=post, draft=draft, history=history, autosaved=autosaved,saved=saved,
+                                   workspace=token or secrets.token_hex(16),**publishing.options(pid,token))
         f = request.form
         if f.get("action") == "delete" and post:
             with g.db:
-                g.db.execute("UPDATE posts SET published=0,trashed=? WHERE id=?", (now(),pid))
+                g.db.execute("BEGIN IMMEDIATE")
+                if f.get("base") and not community.one("SELECT 1 FROM posts WHERE id=? AND updated_at=?",pid,f["base"]):
+                    abort(409)
+                g.db.execute("UPDATE publishing SET due=NULL WHERE post_id=?",(pid,))
+                g.db.execute("UPDATE posts SET published=0,trashed=?,updated_at=? WHERE id=?", (now(),now(),pid))
             return redirect(url_for("studio"))
+        if f.get("action","draft") not in {"draft","schedule","publish"}:
+            abort(400)
+        try:
+            labels = publishing.split_tags(f.get("tags",""))
+            due = publishing.scheduled_time(f.get("due","")) if f.get("action")=="schedule" else None
+        except ValueError:
+            return "请检查定时发布时间（北京时间，须晚于现在）或标签（最多 10 个，每个不超过 20 字）。",400
+        if due and post and post["published"]:
+            return "请先转为草稿，再安排定时发布。",409
         fields = (f["title"].strip(), f["category"].strip() or "随笔",
                   f["summary"].strip() or f["body"].strip()[:64], f["body"].strip(),
                   int(f.get("action") == "publish"), f["cover"])
-        if not fields[0] or not fields[3]:
+        if (not fields[0] or not fields[3] or len(fields[0])>120 or len(fields[1])>18
+                or len(fields[2])>150 or fields[5] not in {"forest","sunset","lake"}):
             abort(400)
         stamp = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="microseconds")
         with g.db:
@@ -411,7 +438,8 @@ def register_editor(app, find_post):
                 pid = g.db.execute("""INSERT INTO posts
                     (title,category,summary,body,published,cover,created,updated_at,published_at)
                     VALUES (?,?,?,?,?,?,?,?,?) RETURNING id""", (*fields, stamp, stamp, stamp if fields[4] else None)).fetchone()[0]
-        return redirect(url_for("article", pid=pid))
+            publishing.save_options(pid,labels,int("pinned" in f),due)
+        return redirect(url_for("studio",_anchor="articles") if due else url_for("article", pid=pid))
 
     @app.post("/upload")
     def upload():

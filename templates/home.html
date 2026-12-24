@@ -7,28 +7,32 @@
 <section id="posts">
 <div class="filters"><div class="categories">
 {% for cat in [''] + (cats|map(attribute='category')|list) %}
-<a class="{{ 'on' if category==cat }}" href="{{ url_for('home',category=cat or none,q=q or none) }}#posts">{{ cat or '全部文章' }}</a>
+<a class="{{ 'on' if category==cat }}" href="{{ url_for('home',category=cat or none,tag=tag or none,q=q or none) }}#posts">{{ cat or '全部文章' }}</a>
 {% endfor %}
 </div>
 <form role="search" action="/#posts">
 <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+{% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
 {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
 <input type="search" name="q" aria-label="搜索文章" placeholder="搜索文章" value="{{ q }}" maxlength="80">
-{% if q %}<a href="{{ url_for('home',category=category or none) }}#posts" aria-label="清除搜索">×</a>{% endif %}
+{% if q %}<a href="{{ url_for('home',category=category or none,tag=tag or none) }}#posts" aria-label="清除搜索">×</a>{% endif %}
 </form></div>
+{% if labels %}<div class="tag-list">
+{% if tag %}<a href="{{ url_for('home',category=category or none,q=q or none) }}#posts">清除标签 ×</a>{% endif %}
+{% for t in labels %}<a class="{{ 'selected' if tag==t.label }}" href="{{ url_for('home',tag=t.label,category=category or none,q=q or none) }}#posts">#{{ t.label }}</a>{% endfor %}</div>{% endif %}
 <div class="section-line"><h2>{{ '搜索结果' if q else category or '文章集' }}</h2><small>{{ total }} 篇</small></div>
 <div class="grid collection">
 {% for p in posts %}
 <a class="card" href="/post/{{ p.id }}">
 <img src="/static/{{ p.cover }}.webp" alt=""{% if loop.index>3 %} loading="lazy"{% endif %}>
-<div class="excerpt"><div class="meta">{% if loop.first and page==1 and not category and not q %}<span class="seal">最新</span>{% endif %}<b>{{ p.category }}</b><time>{{ p.created[:10]|replace('-','.') }}</time></div>
+<div class="excerpt"><div class="meta">{% if p.pinned %}<span class="seal">置顶</span>{% elif loop.first and page==1 and not category and not tag and not q %}<span class="seal">最新</span>{% endif %}<b>{{ p.category }}</b><time>{{ p.created[:10]|replace('-','.') }}</time></div>
 <h2>{{ p.title }}</h2>
 <p>{{ p.summary }}</p><small>{{ p.hits }} 次阅读　·　{{ p.comments }} 条评论</small></div>
 </a>
 {% else %}<p>没有找到文章。<a href="/">返回首页</a></p>{% endfor %}
 </div>
 {% if pages>1 or page>1 %}<div class="pager">
-{% if page>1 %}<a href="{{ url_for('home',page=page-1,q=q or none,category=category or none) }}#posts">← 上一页</a>{% endif %}
-{{ page }} / {{ pages }}{% if page<pages %}<a href="{{ url_for('home',page=page+1,q=q or none,category=category or none) }}#posts">下一页 →</a>{% endif %}</div>{% endif %}
+{% if page>1 %}<a href="{{ url_for('home',page=page-1,q=q or none,tag=tag or none,category=category or none) }}#posts">← 上一页</a>{% endif %}
+{{ page }} / {{ pages }}{% if page<pages %}<a href="{{ url_for('home',page=page+1,q=q or none,tag=tag or none,category=category or none) }}#posts">下一页 →</a>{% endif %}</div>{% endif %}
 </section></main>
 {% endblock %}

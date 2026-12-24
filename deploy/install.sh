@@ -17,8 +17,8 @@ else
 fi
 runuser -u folio -- venv/bin/python -B -c "import blog; blog.initialize(blog.DATABASE)"
 install -d -m 700 -o folio -g folio backups
-install -m 644 deploy/folio-backup.* deploy/folio.service deploy/folio-renew.* /etc/systemd/system/
+install -m 644 deploy/folio-backup.* deploy/folio-publish.* deploy/folio.service deploy/folio-renew.* /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now folio-backup.timer
+systemctl enable --now folio-backup.timer folio-publish.timer
 systemctl enable folio
 systemctl restart folio

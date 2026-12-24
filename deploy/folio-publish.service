@@ -1,0 +1,16 @@
+[Unit]
+Description=Publish scheduled Folio articles
+After=postgresql.service folio.service
+
+[Service]
+Type=oneshot
+User=folio
+WorkingDirectory=/opt/folio
+EnvironmentFile=-/etc/folio.env
+ExecStart=/opt/folio/venv/bin/python -B publish_due.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/folio/data
+ProtectHome=true
+UMask=0077

@@ -13,6 +13,7 @@
 {% else %}<h1>关于{{ site.name }}</h1>{% endif %}
 {% if g.member and post %}<form action="/favorite/{{ post.id }}" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">{{ '取消收藏' if favorite else '收藏文章' }}</button></form>{% endif %}
 {% if post %}<p class="quiet">{{ hits }} 次阅读　·　约 {{ [1,(post.body|length / 400)|round(0,'ceil')|int]|max }} 分钟阅读</p>{% endif %}
+{% if labels %}<div class="tag-list">{% for t in labels %}<a href="{{ url_for('home',tag=t) }}#posts">#{{ t }}</a>{% endfor %}</div>{% endif %}
 <div class="reader-options"><label>字号<select id="size"><option value="small">小</option><option selected value="normal">标准</option><option value="large">大</option><option value="xl">特大</option></select></label>
 <label>字体<select id="typeface"><option value="sans">黑体</option><option value="serif">宋体</option></select></label>
 <label>主题<select id="palette"><option value="light">素白</option><option value="paper">暖纸</option><option value="dark">深色</option><option value="auto">跟随系统</option></select></label></div>

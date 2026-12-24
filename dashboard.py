@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS activity(
     path TEXT NOT NULL);
 """
 EVENTS = {
+    "moderation.reports":"处理举报和动态评论", "import_markdown":"导入草稿", "rename_category":"批量修改分类",
     "moderation.entries_admin": "审核社区内容", "write": "保存文章", "studio": "修改站点", "restore": "恢复文章",
     "upload": "上传图片", "moderation.review": "处理评论", "users.change_status": "更新用户状态",
     "change_password": "修改密码", "download_backup": "下载备份", "logout": "退出登录",

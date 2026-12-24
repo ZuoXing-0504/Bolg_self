@@ -137,3 +137,18 @@ systemctl enable --now folio-renew.timer
 ## V2.4 阅读体验
 
 首页每页 7 篇，按发布时间排序。阅读数从本版起统计成功的非管理员文章页请求，包含重复浏览。文章页提供阅读进度、悬浮目录、图片放大、上一篇与下一篇及同类推荐。字号、字体和主题偏好保存在当前浏览器。
+
+## V2.5 文章管理
+
+写作台支持批量修改分类，编辑器可以创建分类、设置最多 10 个标签、置顶以及按北京时间安排发布。保存为草稿、立即发布或移入回收站都会取消原排期。首页只列已公开文章的分类和标签。
+
+服务器在 /opt/folio 部署后安装并启用定时器。每分钟执行一次，宕机期间到期的文章会在恢复后补发。其他环境可以用系统定时任务每分钟在项目目录执行 python publish_due.py，数据库配置需与 Web 服务一致。
+
+```bash
+install -m 644 deploy/folio-publish.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now folio-publish.timer
+systemctl list-timers folio-publish.timer
+```
+
+编辑页可导出最近一次手动保存的 Markdown，首行注释保留标题、分类、摘要、封面、标签。写作台可导入单篇 UTF-8 Markdown（最大 1 MB），始终创建未置顶、无排期的草稿。图片只保留链接，迁移图片、账号或评论请使用完整数据库备份。

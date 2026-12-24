@@ -120,7 +120,10 @@ def database(url):
     import upgrades
     with pool.begin() as conn:
         upgrades.upgrade(conn,postgres=True)
-    return lambda: Connection(pool)
+    def open_connection():
+        return Connection(pool)
+    open_connection.dispose = pool.dispose
+    return open_connection
 
 
 def import_sqlite(snapshot, url):
@@ -151,6 +154,16 @@ def import_sqlite(snapshot, url):
                     raise RuntimeError("Target must be an empty dedicated database")
                 metadata = sa.MetaData()
                 metadata.reflect(template)
+                # Inline SQLite REFERENCES clauses can lose ON DELETE during
+                # SQLAlchemy reflection. Read the actual actions from SQLite.
+                with template.connect() as schema_db:
+                    for table in metadata.tables.values():
+                        actions = {row[3]:row[6] for row in schema_db.exec_driver_sql(
+                            f'PRAGMA foreign_key_list("{table.name}")')}
+                        for fk in table.foreign_key_constraints:
+                            action = actions.get(fk.column_keys[0])
+                            if action in {"CASCADE","SET NULL"}:
+                                fk.ondelete = action
                 for table in metadata.tables.values():
                     for col in table.columns:
                         if isinstance(col.type,sa.LargeBinary):

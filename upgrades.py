@@ -1,5 +1,14 @@
 """Small additive migrations shared by PostgreSQL and SQLite."""
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS publishing(
+    post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+    pinned INTEGER NOT NULL DEFAULT 0, due TEXT);
+CREATE INDEX IF NOT EXISTS publishing_due ON publishing(due);
+CREATE TABLE IF NOT EXISTS tags(
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, label TEXT NOT NULL,
+    PRIMARY KEY(post_id,label));
+CREATE INDEX IF NOT EXISTS tag_names ON tags(label,post_id);
+
 CREATE TABLE IF NOT EXISTS post_views(
     post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, hits INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS note_likes(
@@ -17,6 +26,9 @@ CREATE TABLE IF NOT EXISTS reports(
 CREATE TABLE IF NOT EXISTS workspaces(
     token TEXT PRIMARY KEY, pid INTEGER NOT NULL, title TEXT, category TEXT,
     summary TEXT, body TEXT, cover TEXT, saved TEXT);
+CREATE TABLE IF NOT EXISTS workspace_options(
+    token TEXT PRIMARY KEY REFERENCES workspaces(token) ON DELETE CASCADE,
+    labels TEXT, pinned INTEGER, due TEXT);
 """
 
 

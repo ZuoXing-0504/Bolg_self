@@ -166,3 +166,45 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(self.guest.get("/?q=分页&page=2").text.count('class="card"'),2)
         self.assertNotIn("隐藏草稿",self.guest.get("/post/1").text)
         self.assertIn("1 次阅读",self.guest.get("/post/1").text)
+
+
+    def test_schedule_tags_and_exchange(self):
+        import io
+        from publishing import release_due
+        fields = dict(title="待定时",category="音乐",summary="简述",cover="lake",body="正文备份",
+                      tags="林木，标签 林木",pinned="1",due="2099-08-10T12:10",action="schedule")
+        self.assertEqual(self.post(self.admin,"/write",**fields).status_code,302)
+        self.assertIn("2099-08-10 12:10",self.admin.get("/studio").text)
+        self.assertNotIn("林木",self.guest.get("/").text)
+        self.assertNotIn("待定时",self.guest.get("/feed.xml").text)
+        self.assertEqual(self.guest.get("/post/4").status_code,404)
+        self.assertEqual(release_due(self.db,"2099-08-10T12:09:59+08:00"),0)
+        for count in [1,0]:
+            self.assertEqual(release_due(self.db,"2099-08-10T12:10:00+08:00"),count)
+        self.assertIn("置顶",self.guest.get("/?tag=标签").text)
+        self.assertEqual(self.guest.get("/?tag=林木").text.count('class="card"'),1)
+        self.assertNotIn("待定时",self.guest.get("/?tag=无").text)
+        path = "/studio/export/4.md"
+        self.assertEqual(self.guest.get(path).status_code,302)
+        exported = self.admin.get(path)
+        self.assertEqual(exported.status_code,200)
+        dest = self.post(self.admin,"/studio/import",source=(io.BytesIO(exported.data),"new.md"))
+        self.assertEqual(dest.location,"/write/5")
+        edit = self.admin.get(dest.location).text
+        for s in ["林木","待定时","正文备份","音乐"]:
+            self.assertIn(s,edit)
+        self.assertEqual(self.guest.get("/post/5").status_code,404)
+        self.post(self.admin,"/studio/category",source="音乐",target="乐曲")
+        self.assertIn("乐曲",self.guest.get("/post/4").text)
+        self.assertIn("乐曲",self.admin.get("/write/5").text)
+
+    def test_schedule_cancellation(self):
+        from publishing import release_due
+        fields = dict(title="排期",category="文章",summary="摘要",cover="lake",body="正文")
+        self.assertEqual(self.post(self.admin,"/write",**fields,action="schedule",due="2001-10-10T10:00").status_code,400)
+        for pid in [4,5]:
+            self.post(self.admin,"/write",**fields,action="schedule",due="2099-10-10T10:00")
+            self.post(self.admin,f"/write/{pid}",**fields,action="draft" if pid==4 else "delete")
+        self.post(self.admin,"/studio/restore/5")
+        self.assertEqual(release_due(self.db,"2100-01-01T00:00:00+08:00"),0)
+        self.assertNotIn("排期",self.guest.get("/").text)

@@ -147,3 +147,9 @@ pre{background:#272822;color:#f8f8f2;font-size:15px;line-height:1.65}
 .next-reads{display:flex;gap:20px;justify-content:space-between;margin-top:56px;border-top:1px solid var(--line)}
 .next-reads a{max-width:48%}
 .next-reads a+a{text-align:right}
+
+.tag-list{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--soft);font-size:14px;margin-top:16px}
+.tag-list .selected{color:var(--accent);font-weight:600}
+#writer .pin input{width:auto;display:inline;margin-right:8px}
+#writer .actions{margin-top:24px}
+#writer input[type=datetime-local]{min-width:0;max-width:100%}

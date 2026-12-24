@@ -31,6 +31,7 @@ class Migration(unittest.TestCase):
                 postgres_store.import_sqlite(path,url)
             app = blog.create_app(path,web=True,url=url)
             app.testing = True
+            self.addCleanup(app.extensions["folio_database"].dispose)
             client = app.test_client()
             def post(link,**fields):
                 page = client.get("/guestbook")
@@ -52,8 +53,21 @@ class Migration(unittest.TestCase):
             post("/admin/login",username="admin",password=password)
             for link in ("/studio","/admin/reports","/studio/files","/admin/users","/admin/comments","/admin/users/1"):
                 self.assertEqual(client.get(link).status_code,200)
-            self.assertEqual(post("/write",title="new",category="a",summary="s",body="content",
-                                  action="publish",cover="lake").location,"/post/4")
+            token = "a"*32
+            self.assertEqual(post("/write/autosave/0",workspace=token,title="new",category="a",summary="s",
+                                  body="content",tags="tag",cover="lake").status_code,200)
+            self.assertIn('value="tag"',client.get("/write?workspace="+token).text)
+            self.assertEqual(post("/write",workspace=token,title="new",category="a",summary="s",body="content",
+                                  action="schedule",due="2099-01-01T12:00",cover="lake",
+                                  pinned="1",tags="tag").location,"/studio#articles")
+            import publishing
+            connection = postgres_store.database(url)()
+            try:
+                self.assertEqual(publishing.release_due(connection,"2099-01-01T12:00:00+08:00"),1)
+            finally:
+                connection.close()
+                connection.pool.dispose()
+            self.assertIn("置顶",client.get("/?tag=tag").text)
             response = post("/admin/backup")
             dest = Path(folder)/"back.db"
             dest.write_bytes(response.data)
