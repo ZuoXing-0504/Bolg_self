@@ -5,7 +5,8 @@
 {% if g.member %}<form action="/signout" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">退出登录</button></form>
 {% else %}<a href="/studio">返回写作台</a>{% endif %}</div>
 {% if g.member %}
-<a class="back" href="/people/{{ g.member.id }}">我的公开主页 ↗</a>
+<div class="actions"><a href="/submit" class="button">文章投稿</a><a href="/square?feed=following">关注动态</a>
+<a class="back" href="/people/{{ g.member.id }}">我的公开主页 ↗</a></div>
 <details class="settings"><summary>编辑个人资料</summary>
 <form method="post" action="/me/profile" enctype="multipart/form-data">
 <input name="csrf" type="hidden" value="{{ csrf }}">
@@ -16,11 +17,12 @@
 <h2>我的收藏</h2>
 {% for p in favorites %}<a class="row" href="/post/{{ p.id }}">{{ p.title }}</a>{% else %}<p class="quiet">还没有收藏文章。</p>{% endfor %}
 {% endif %}
-<div class="split"><h2>回复通知</h2>
+<div class="split"><h2>消息中心</h2>
 {% if g.unread %}<form method="post" action="/me/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">全部已读</button></form>{% endif %}</div>
+{% for a in alerts %}<a class="record" href="{{ a.link }}"><small>{{ a.stamp[:10] }} {{ '未读' if not a.seen }}</small><p>{{ a.message }}</p></a>{% endfor %}
 {% for n in notices %}
 <a class="record" href="/comments/{{ n.id }}"><small>{% if not n.seen %}<b>未读 · </b>{% endif %}{{ n.author }} 在{{ n.title or '留言板' }}回复了你 · {{ n.created[:10] }}</small><p>{{ n.content }}</p></a>
-{% else %}<p class="quiet">收到回复时，消息会出现在这里。</p>{% endfor %}
+{% endfor %}{% if not alerts and not notices %}<p class="quiet">暂无消息。</p>{% endif %}
 <h2>我的发言</h2>
 {% for c in mine %}
 <div class="record"><small>{{ c.title or '留言板' }} · {{ c.created[:10] }} · {% if c.visible %}<a class="back" href="/comments/{{ c.id }}">查看对话 ↗</a>{% elif c.state=='pending' %}待审核{% else %}已隐藏{% endif %}</small><p>{{ c.content }}</p></div>

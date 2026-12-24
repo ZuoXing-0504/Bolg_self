@@ -166,6 +166,7 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
         discussion = community.discussion(pid) if (web or editor) and post["published"] else None
         html, toc = reading.article(post["body"])
         return render_template("article.html", post=post, html=html, toc=toc,
+                               author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=?",pid),
                                discussion=discussion, favorite=g.get("member") and
                                community.one("SELECT 1 FROM favorites WHERE member_id=? AND post_id=?",g.member["id"],pid))
 

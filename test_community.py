@@ -87,3 +87,28 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM comments").fetchone()[0],1)
         self.assertIn("成员留言",self.admin.get("/admin/comments").text)
         self.assertEqual(self.guest.post("/comments").status_code,403)
+
+
+    def test_square_and_approval(self):
+        self.post(self.member,"/submit",title="春游",content="山林游记")
+        self.assertNotIn("春游",self.guest.get("/square").text)
+        self.assertIn("春游",self.admin.get("/admin/entries").text)
+        self.assertEqual(self.post(self.member,"/admin/entries",id=1,action="accept").status_code,403)
+        self.post(self.admin,"/admin/entries",id=1,action="accept")
+        self.assertIn("春游",self.guest.get("/square").text)
+        self.assertIn("作者 · 枫",self.guest.get("/post/4").text)
+        self.assertIn("已发布",self.member.get("/me").text)
+        self.post(self.member,"/submit",kind="note",content="今天出门了")
+        self.post(self.member,"/submit",kind="note",content="广告 https://example.com")
+        self.assertIn("今天出门了",self.guest.get("/square").text)
+        self.assertNotIn("example.com",self.guest.get("/square").text)
+        with self.db:
+            self.db.execute("INSERT INTO members(name,password,version) VALUES(?,?,?)",
+                            ("林",blog.generate_password_hash(self.pwd),"fresh"))
+        self.post(self.guest,"/signin",name="林",password=self.pwd)
+        self.assertNotIn("今天出门了",self.guest.get("/square?feed=following").text)
+        self.post(self.guest,"/people/1/follow",action="follow")
+        self.assertIn("今天出门了",self.guest.get("/square?feed=following").text)
+        self.assertIn("林 关注了你",self.member.get("/me").text)
+        self.post(self.guest,"/people/1/follow",action="unfollow")
+        self.assertNotIn("今天出门了",self.guest.get("/square?feed=following").text)

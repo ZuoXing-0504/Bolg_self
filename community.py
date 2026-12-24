@@ -84,6 +84,8 @@ def load_identity():
     if g.actor:
         g.unread = one("""SELECT count(*) FROM inbox n JOIN visible_comments v
             ON v.id=n.comment_id WHERE n.recipient=? AND n.seen=0""", g.actor)[0]
+        if g.member:
+            g.unread += one("SELECT count(*) FROM alerts WHERE member_id=? AND seen=0",g.member["id"])[0]
 
 
 def identity():
@@ -195,7 +197,9 @@ def profile():
     profile = one("SELECT bio FROM profiles WHERE member_id=?",g.member["id"]) if g.member else None
     favorites = rows("""SELECT p.id,p.title FROM posts p JOIN favorites f ON p.id=f.post_id
         WHERE f.member_id=? AND p.published=1 ORDER BY p.id DESC""",g.member["id"]) if g.member else []
-    return render_template("profile.html", mine=mine, notices=notices,profile=profile,favorites=favorites)
+    return render_template("profile.html", mine=mine, notices=notices,profile=profile,favorites=favorites,
+                           alerts=rows("SELECT * FROM alerts WHERE member_id=? ORDER BY id DESC LIMIT 50",
+                                       g.member["id"]) if g.member else [])
 
 
 @social.post("/me/read")
@@ -204,6 +208,8 @@ def mark_read():
         abort(403)
     with g.db:
         g.db.execute("UPDATE inbox SET seen=1 WHERE recipient=?", (g.actor,))
+        if g.member:
+            g.db.execute("UPDATE alerts SET seen=1 WHERE member_id=?",(g.member["id"],))
     return redirect("/me")
 
 

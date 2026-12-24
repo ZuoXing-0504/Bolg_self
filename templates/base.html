@@ -26,7 +26,7 @@
 <header><div class="wrap bar">
 <a class="brand" href="/"><img width="38" height="38" src="/static/mark.svg" alt="">{{ site.name }}</a>
 <nav>
-{% for e,text in [('home','首页'),('archive','归档'),('social.guestbook','留言板'),('about','关于')] if e != 'social.guestbook' or web or editor %}
+{% for e,text in [('home','首页'),('archive','归档'),('social.square','广场'),('social.guestbook','留言板'),('about','关于')] if not e.startswith('social.') or web or editor %}
 <a {% if request.endpoint==e %}aria-current="page"{% endif %} href="{{ url_for(e) }}">{{ text }}</a>
 {% endfor %}
 </nav>

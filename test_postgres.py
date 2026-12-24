@@ -42,6 +42,8 @@ class Migration(unittest.TestCase):
             self.assertTrue(post("/comments",post=1,reply=1,content="你好").location)
             self.assertTrue(post("/comments/2/like").json["liked"])
             self.assertEqual(client.get("/me").status_code,200)
+            post("/submit",kind="note",content="test-note")
+            self.assertIn("test-note",client.get("/square").text)
             post("/signout")
             post("/admin/login",username="admin",password=password)
             for link in ("/studio","/studio/files","/admin/users","/admin/comments","/admin/users/1"):
@@ -59,3 +61,8 @@ class Migration(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM admin").fetchone()[0],0)
             self.assertEqual(db.execute("SELECT count(*) FROM comments").fetchone()[0],2)
             db.close()
+
+
+            restored = blog.create_app(dest,web=True).test_client()
+            self.assertIn("test-note",restored.get("/square").text)
+            self.assertIn("new",restored.get("/post/4").text)

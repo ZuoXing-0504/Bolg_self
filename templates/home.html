@@ -19,7 +19,7 @@
 <div class="grid">
 {% for p in posts %}
 <a class="card" href="/post/{{ p.id }}">
-<img src="/static/{{ p.cover }}.webp" alt="">
+<img src="/static/{{ p.cover }}.webp" alt=""{% if loop.index>3 %} loading="lazy"{% endif %}>
 <div class="meta"><b>{{ p.category }}</b><time>{{ p.created[:10]|replace('-','.') }}</time></div>
 <h2>{{ p.title }}</h2>
 <p>{{ p.summary }}</p>

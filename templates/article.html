@@ -5,6 +5,7 @@
 <a class="back" href="/">← 返回首页</a>
 {% if post %}
 <h1>{{ post.title }}</h1>
+{% if author %}<a class="back" href="/people/{{ author.id }}">作者 · {{ author.name }}</a>{% endif %}
 <div class="meta"><b>{{ post.category }}</b>{{ (post.published_at or post.created)[:10] }} {% if not post.published %}草稿{% endif %}
 {% if discussion %}<a href="#comments">{{ discussion.total }} 条评论</a>{% endif %}
 {% if editor %}<a href="/write/{{ post.id }}">编辑文章 ↗</a>{% endif %}</div>

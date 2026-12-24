@@ -14,7 +14,11 @@ def person(uid):
     if not user:
         abort(404)
     comments = rows("SELECT id,content,created FROM visible_comments WHERE member_id=? ORDER BY id DESC LIMIT 30",uid)
-    return render_template("person.html",person=user,comments=comments)
+    following = g.member and one("SELECT 1 FROM follows WHERE follower=? AND author=?",g.member["id"],uid)
+    updates = rows("""SELECT e.*,p.published FROM entries e LEFT JOIN posts p ON p.id=e.post_id
+        WHERE e.member_id=? AND e.state='live' AND (e.post_id IS NULL OR p.published=1)
+        ORDER BY e.id DESC LIMIT 20""",uid)
+    return render_template("person.html",person=user,comments=comments,following=following,updates=updates)
 
 
 @social.get("/avatars/<int:uid>")

@@ -1,6 +1,18 @@
 # Bolg_self
 
-基于 Python、Flask 和 SQLite 的个人博客，支持 Markdown 写作、邮箱注册、两级评论、留言板和用户管理。
+基于 Python 和 Flask 的个人博客与轻量社区。支持 SQLite 和 PostgreSQL，提供 Markdown 写作、两级评论、投稿审核、动态广场和关注功能。
+
+## 本地快速上手
+
+使用 Python 3.12 或 3.13，在项目根目录执行以下命令。
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe blog.py local
+```
+
+打开 http://127.0.0.1:8765/studio 。本地模式直接作为博主进入，只适用于本机开发。正式环境使用 web 模式并由 HTTPS 反向代理接入。
 
 ## 管理登录
 
@@ -109,3 +121,7 @@ systemctl enable --now folio-renew.timer
 5. 在开放写入前可撤销 FOLIO_DATABASE_URL 回到原库。若切换后已写入新数据，请先用新库生成最新完整快照并验证，切勿直接切回旧文件。
 
 测试使用 python -m unittest -v。设置 FOLIO_TEST_URL 后会额外导入一个测试库，须提供全新的专用空库。
+
+## V2.1 社区
+
+会员从 /submit 提交 Markdown 稿件。博主在 /admin/entries 审核，通过后创建署名文章。/square 展示短动态和已发布投稿，短动态复用评论送审规则。访问会员主页可关注或取消关注，切换广场“关注”查看更新。/me 消息中心汇总回复、新关注和审核结果。已有 V2.0 PostgreSQL 数据库首次启动自动补建社区表，升级前请保存快照。

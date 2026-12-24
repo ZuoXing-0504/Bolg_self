@@ -4,7 +4,7 @@
 {% block main %}
 <main class="auth"><div class="auth-art"></div><section>
 <h1>{{ heading }}</h1>
-{% if not enabled %}<p class="notice">发信服务尚未启用，暂时无法注册。已有账号可正常登录。</p>{% else %}
+{% if not enabled %}<p class="notice">发信服务尚未启用，暂时无法{{ "找回密码" if reset else "注册" }}。已有账号可正常登录。</p>{% else %}
 <form method="post" data-purpose="{{ 'recover' if reset else 'signup' }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 {% if signup %}

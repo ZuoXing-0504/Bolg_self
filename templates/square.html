@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}动态广场 · {{ site.name }}{% endblock %}
+{% block main %}<main class="page">
+<div class="split"><h1>动态广场</h1>
+{% if g.member %}<a class="back" href="/submit">文章投稿 ↗</a>{% elif editor %}<a href="/admin/entries">审核投稿和动态 ↗</a>{% else %}<a href="/signin">登录后发布 ↗</a>{% endif %}</div>
+{% if g.member %}
+<form method="post" action="/submit" class="note-box">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="note">
+<textarea required maxlength="500" name="content" aria-label="动态" rows="3" placeholder="记录此刻的想法…"></textarea>
+<div class="split"><small>公开动态 · 最多 500 字</small><button>发布动态</button></div></form>
+<div class="categories"><a class="{{ 'on' if not only }}" href="/square">最新</a><a class="{{ 'on' if only }}" href="/square?feed=following">关注</a></div>
+{% endif %}
+{% for e in entries %}<div class="record">
+<div class="split"><a href="/people/{{ e.member_id }}"><strong>{{ e.name }}</strong></a><small>{{ e.stamp[:16]|replace('T',' ') }}</small></div>
+{% if e.post_id %}<a class="back" href="/post/{{ e.post_id }}">发表了文章《{{ e.title }}》</a>{% else %}<p>{{ e.content }}</p>{% endif %}</div>
+{% else %}<p class="empty quiet">{{ '关注作者后，他们的动态会出现在这里。' if only else '还没有公开动态。' }}</p>{% endfor %}
+{% include 'entry_pages.html' %}</main>{% endblock %}

@@ -105,6 +105,12 @@ def database(url):
     pool = engine(url)
     if not sa.inspect(pool).has_table("site"):
         raise RuntimeError("Run postgres_store.py on a SQLite snapshot before starting.")
+    if not sa.inspect(pool).has_table("alerts"):
+        import network
+        with pool.begin() as conn:
+            for sql in network.SCHEMA.replace("INTEGER PRIMARY KEY AUTOINCREMENT","SERIAL PRIMARY KEY").split(";"):
+                if sql.strip():
+                    conn.exec_driver_sql(sql)
     return lambda: Connection(pool)
 
 

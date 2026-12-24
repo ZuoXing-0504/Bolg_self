@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block main %}<main class="page"><h1>文章投稿</h1>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>标题<input name="title" required maxlength="120"></label>
+<label>正文（Markdown）<textarea required maxlength="50000" name="content" rows="12"></textarea></label>
+<div class="split"><p class="quiet">博主审核通过后公开发布，并显示你的昵称。</p><button>提交审核</button></div></form>
+<h2>我的投稿与动态</h2>
+{% for e in mine %}<details class="record"><summary>{{ e.title or '动态' }} · {{ e.stamp[:10] }} · {{ {'live':'已通过','pending':'待审核','hidden':'未公开'}[e.state] }}</summary><p>{{ e.content }}</p></details>
+{% else %}<p class="quiet">暂无投稿和动态。</p>{% endfor %}</main>{% endblock %}
