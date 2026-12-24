@@ -1,0 +1,12 @@
+User-agent: *
+Disallow: /admin
+Disallow: /studio
+Disallow: /write
+Disallow: /upload
+Disallow: /submit
+Disallow: /report/
+Disallow: /mine/
+Disallow: /me/
+Allow: /
+
+Sitemap: {{ sitemap }}

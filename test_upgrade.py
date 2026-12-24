@@ -61,6 +61,25 @@ class Upgrades(unittest.TestCase):
         self.assertIn("文章移入回收站",self.client.get("/studio/logs").text)
 
 
+    def test_robots_and_public_sitemap(self):
+        from urllib.robotparser import RobotFileParser
+        from xml.etree import ElementTree
+        reader = blog.create_app(self.path, web=True).test_client()
+        origin = "https://blog.example.org"
+        response = reader.get("/robots.txt", base_url=origin)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/plain")
+        rules = RobotFileParser()
+        rules.parse(response.text.splitlines())
+        self.assertEqual(rules.site_maps(), [origin + "/sitemap.xml"])
+        sitemap = reader.get("/sitemap.xml", base_url=origin)
+        urls = [loc.text for loc in ElementTree.fromstring(sitemap.data).iterfind(".//{*}loc")]
+        self.assertIn(origin + "/post/1", urls)
+        for url in urls + [origin + p for p in ("/static/style.css", "/media/abc", "/feed.xml")]:
+            self.assertTrue(rules.can_fetch("Googlebot", url), url)
+        for path in ("/admin/login", "/studio", "/write/1", "/submit", "/report/note/1", "/me/profile"):
+            self.assertFalse(rules.can_fetch("Baiduspider", origin + path), path)
+
     def test_feeds_and_reader(self):
         from xml.etree import ElementTree
         self.post("/write/1",action="draft",title="Private",category="a",cover="lake",body="a",summary="b")

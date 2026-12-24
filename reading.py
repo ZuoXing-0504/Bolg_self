@@ -43,8 +43,9 @@ def discovery(app):
 
     @app.get("/robots.txt")
     def robots():
-        return Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /studio\nSitemap: "+
-                        url_for("sitemap",_external=True)+"\n",mimetype="text/plain")
+        template = app.jinja_env.get_template("robots.txt")
+        rules = template.render(sitemap=url_for("sitemap", _external=True))
+        return Response(rules.rstrip()+"\n", mimetype="text/plain")
 
     @app.get("/sitemap.xml")
     def sitemap():
