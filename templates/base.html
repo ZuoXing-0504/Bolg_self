@@ -14,14 +14,15 @@
 <meta property="og:description" content="{{ post.summary if post else site.subtitle }}">
 <meta property="og:type" content="{{ 'article' if post else 'website' }}">
 <meta property="og:url" content="{{ request.base_url }}">
-<meta property="og:image" content="{{ url_for('static',filename=(post.cover if post else 'hero')+'.webp',_external=True) }}">
+<meta property="og:image" content="{{ cover_url(post.cover,true) if post else url_for('static',filename='hero.webp',_external=True) }}">
 {% endif %}
 <link rel="alternate" type="application/rss+xml" href="/feed.xml" title="{{ site.name }}">
 <link rel="stylesheet" href="/static/reading.css?v=25">
 <script src="/static/reading.js?v=24" defer></script>
 <link rel="icon" href="/static/mark.svg">
-<script src="/static/app.js?v=25" defer></script>
+<script src="/static/app.js?v=26" defer></script>
 <script src="/static/community.js" defer></script>
+{% if editor %}<link rel="stylesheet" href="/static/assets.css"><script defer src="/static/assets.js"></script>{% endif %}
 </head>
 <body id="top">
 <header><div class="wrap bar">

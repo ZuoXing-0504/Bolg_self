@@ -39,6 +39,9 @@ if (writer) {
       })
     }
   } catch {}
+  const cover = writer.elements.cover.value
+  if (cover.startsWith('/media/')) document.getElementById('cover-preview').src = cover
+  else document.getElementById('cover-preview').src = '/static/' + cover + '.webp'
   let timer, dirty = false, generation = 0, saving = Promise.resolve()
   const send = async path => {
     const response = await fetch(path, {method:'POST',body:new FormData(writer)})

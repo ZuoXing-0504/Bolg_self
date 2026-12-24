@@ -1,5 +1,8 @@
 """Small additive migrations shared by PostgreSQL and SQLite."""
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS image_info(
+    image_key TEXT PRIMARY KEY REFERENCES images(key) ON DELETE CASCADE,
+    filename TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, added TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS publishing(
     post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
     pinned INTEGER NOT NULL DEFAULT 0, due TEXT);

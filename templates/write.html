@@ -13,10 +13,13 @@
 <label>分类<input list="categories" name="category" value="{{ draft.category or '随笔' }}" maxlength="18"></label>
 <datalist id="categories">{% for c in categories %}<option value="{{ c.category }}">{% endfor %}</datalist>
 <label>标签<input name="tags" placeholder="空格或逗号分隔，最多 10 个" value="{{ labels }}"></label>
-<label>封面<select name="cover">
-{% for val,name in [('forest','松林'),('sunset','落日'),('lake','湖泊')] %}
-<option value="{{ val }}" {% if draft.cover==val %}selected{% endif %}>{{ name }}</option>
-{% endfor %}</select></label>
+<div class="cover-control">
+<input name="cover" type="hidden" value="{{ choice }}">
+<img id="cover-preview" src="{{ cover_url(choice) }}" alt="首页封面预览">
+<div><strong>文章封面</strong><small>首页居中裁切，建议使用 1.9∶1 的横图</small>
+<div class="actions"><button type="button" id="choose-file">上传封面</button>
+<button type="button" class="ghost" id="choose-cover">从素材库选择</button></div>
+<small id="asset-status" role="status"></small></div></div>
 <label>摘要<input name="summary" value="{{ draft.summary or '' }}" placeholder="留空时截取正文开头" maxlength="150"></label>
 <div class="split"><button type="button" id="toggle-preview" class="ghost">实时预览</button>
 <small id="saved" role="status"></small></div>
@@ -30,4 +33,14 @@
 {% if not post or not post.published %}<button type="submit" name="action" value="schedule" class="ghost">定时发布</button>{% endif %}
 <button name="action" value="publish">{{ '更新文章' if post and post.published else '发布文章' }}</button>
 {% if post %}<a href="/studio/export/{{ post.id }}.md">导出 Markdown</a><button name="action" value="delete" class="danger" formnovalidate>移入回收站</button>{% endif %}
-</div></form></main>{% endblock %}
+</div></form>
+<input type="file" id="asset-file" hidden accept="image/jpeg,image/png,image/webp" data-csrf="{{ csrf }}">
+<dialog id="cover-library" aria-labelledby="cover-title">
+<div class="split"><h2 id="cover-title">选择封面</h2><button aria-label="关闭素材库" type="button" class="ghost" id="close-library">关闭</button></div>
+<div class="library assets">{% for value,name in builtin_covers.items() %}
+<button class="tile" data-cover="{{ value }}"><img src="{{ cover_url(value) }}" alt="">{{ name }}</button>{% endfor %}</div>
+<form class="asset-search" id="filter-assets"><input name="q" type="search" placeholder="搜索已上传图片" aria-label="搜索素材"><button class="ghost">搜索</button></form>
+<p class="quiet" id="library-status" role="status"></p>
+<div class="library assets" id="library-results"></div>
+<button id="more-assets" class="ghost" hidden>加载更多</button></dialog>
+</main>{% endblock %}

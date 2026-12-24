@@ -101,3 +101,53 @@ class Upgrades(unittest.TestCase):
         self.post("/write",workspace="a"*32,action="draft",**data)
         self.assertEqual(self.db.execute("SELECT token FROM workspaces").fetchone()[0],"b"*32)
         self.assertEqual(self.post("/write/1",base="old",**data).status_code,409)
+
+
+    def test_cover_library(self):
+        from io import BytesIO
+        from PIL import Image
+        guest = blog.create_app(self.path,web=True).test_client()
+        self.assertEqual(guest.get("/studio/files?pick=1").status_code,302)
+        self.assertEqual(guest.post("/upload").status_code,403)
+        self.assertEqual(self.post("/upload",purpose="cover",image=(BytesIO(b"bad"),"bad.jpg")).status_code,400)
+        data = BytesIO()
+        Image.new("RGB",(2200,1100),"navy").save(data,"PNG")
+        data.seek(0)
+        url = self.post("/upload",purpose="cover",image=(data,"松林.png")).json["url"]
+        key = url.split("/")[-1]
+        self.assertEqual(self.client.get(url).mimetype,"image/webp")
+        self.assertIn("2048 × 1024",self.client.get("/studio/files").text)
+        self.assertEqual(self.client.get("/studio/files?pick=1&q=松林").json["items"][0]["url"],url)
+        self.assertEqual(guest.get(url).status_code,404)
+        self.assertIn(url,self.client.get("/write?cover="+url).text)
+        fields = dict(title="封面测试",body="正文",summary="摘",category="测试",cover=url)
+        path = "/studio/files/"+key+"/remove"
+        self.post("/write/autosave/0",workspace="b"*32,**fields)
+        self.assertEqual(self.post(path).status_code,409)
+        self.assertIn(url,self.client.get("/write?workspace="+"b"*32).text)
+        self.post("/write",action="draft",workspace="b"*32,**fields)
+        self.assertEqual(guest.get(url).status_code,404)
+        self.post("/write/4",action="publish",**fields)
+        self.assertEqual(guest.get(url).status_code,200)
+        self.assertIn(url,guest.get("/").text)
+        self.assertIn("http://localhost"+url,guest.get("/post/4").text)
+        self.assertEqual(self.post(path).status_code,409)
+        md = self.client.get("/studio/export/4.md").data
+        self.post("/studio/import",source=(BytesIO(md),"file.md"))
+        self.assertIn(url,self.client.get("/write/5").text)
+        fields["cover"] = "lake"
+        self.post("/write/4",action="publish",**fields)
+        self.assertEqual(guest.get(url).status_code,404)
+        self.post("/write/5",action="draft",**fields)
+        self.assertEqual(self.post(path).status_code,409)
+        fields["cover"] = "/media/"+"f"*32
+        self.assertEqual(self.post("/write",action="publish",**fields).status_code,400)
+
+    def test_library_removal(self):
+        from io import BytesIO
+        blob = Path("static/lake.webp").read_bytes()
+        url = self.post("/upload",purpose="cover",image=(BytesIO(blob),"lake.webp")).json["url"]
+        key = url.split("/")[-1]
+        self.assertEqual(self.post(f"/studio/files/{key}/remove").status_code,302)
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM image_info").fetchone()[0],0)

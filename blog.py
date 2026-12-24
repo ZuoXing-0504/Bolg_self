@@ -20,6 +20,8 @@ import dashboard
 import accounts
 import interactions
 import publishing
+import assets
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
@@ -88,6 +90,7 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
     if url:
         app.extensions["folio_database"] = open_db
     reading.discovery(app)
+    app.jinja_env.globals.update(cover_url=assets.cover_url,builtin_covers=assets.BUILTINS)
     app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
     app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
     app.config.update(SECRET_KEY=session_key(path),
@@ -208,8 +211,8 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
     @app.get("/media/<key>")
     def image(key):
         if not g.editor and not g.db.execute("""SELECT 1 FROM posts
-            WHERE published=1 AND instr(body,?)>0 UNION ALL SELECT 1 FROM site
-            WHERE instr(bio,?)>0 LIMIT 1""", (request.path, request.path)).fetchone():
+            WHERE published=1 AND (instr(body,?)>0 OR cover=?) UNION ALL SELECT 1 FROM site
+            WHERE instr(bio,?)>0 LIMIT 1""", (request.path, request.path, request.path)).fetchone():
             abort(404)
         row = g.db.execute("SELECT * FROM images WHERE key=?", (key,)).fetchone()
         if not row:
@@ -354,6 +357,7 @@ def register_editor(app, find_post):
                 abort(400)
             values = [request.form[k] for k in ("title","category","summary","body","cover")]
             with g.db:
+                assets.lock_cover(values[-1])
                 g.db.execute("""INSERT INTO workspaces VALUES(?,?,?,?,?,?,?,?)
                     ON CONFLICT(token) DO UPDATE SET title=excluded.title,category=excluded.category,
                     summary=excluded.summary,body=excluded.body,cover=excluded.cover,saved=excluded.saved""",
@@ -367,6 +371,7 @@ def register_editor(app, find_post):
         find_post(slot)
         fields = [request.form[key] for key in ("title","category","summary","body","cover")]
         with g.db:
+            assets.lock_cover(fields[-1])
             g.db.execute("""INSERT INTO autosaves(slot,title,category,summary,body,cover,saved)
                 VALUES(?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET title=excluded.title,
                 category=excluded.category,summary=excluded.summary,body=excluded.body,
@@ -392,7 +397,10 @@ def register_editor(app, find_post):
             elif request.args.get("rev"):
                 draft = g.db.execute("SELECT * FROM revisions WHERE post_id=? AND id=?",
                                      (pid,request.args["rev"])).fetchone() or post
-            return render_template("write.html",post=post, draft=draft, history=history, autosaved=autosaved,saved=saved,
+            choice = draft["cover"] if draft else request.args.get("cover","forest")
+            if not choice or not assets.exists(choice):
+                choice = "forest"
+            return render_template("write.html",choice=choice,post=post, draft=draft, history=history, autosaved=autosaved,saved=saved,
                                    workspace=token or secrets.token_hex(16),**publishing.options(pid,token))
         f = request.form
         if f.get("action") == "delete" and post:
@@ -416,11 +424,11 @@ def register_editor(app, find_post):
                   f["summary"].strip() or f["body"].strip()[:64], f["body"].strip(),
                   int(f.get("action") == "publish"), f["cover"])
         if (not fields[0] or not fields[3] or len(fields[0])>120 or len(fields[1])>18
-                or len(fields[2])>150 or fields[5] not in {"forest","sunset","lake"}):
+                or len(fields[2])>150):
             abort(400)
         stamp = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="microseconds")
         with g.db:
-            g.db.execute("BEGIN IMMEDIATE")
+            assets.lock_cover(fields[5])
             if pid and f.get("base") and not g.db.execute(
                     "SELECT 1 FROM posts WHERE id=? AND updated_at=?", (pid,f["base"])).fetchone():
                 return "文章已在其他窗口更新，为避免覆盖，请返回复制修改内容后刷新。",409
@@ -443,19 +451,11 @@ def register_editor(app, find_post):
 
     @app.post("/upload")
     def upload():
-        raw = request.files["image"].read()
-        if raw.startswith(bytes.fromhex("89504e470d0a1a0a")):
-            mime = "image/png"
-        elif raw.startswith(bytes.fromhex("ffd8ff")):
-            mime = "image/jpeg"
-        elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-            mime = "image/webp"
-        else:
-            abort(400)
-        key = secrets.token_hex(16)
-        with g.db:
-            g.db.execute("INSERT INTO images VALUES (?,?,?)", (key, mime, raw))
-        return {"url": url_for("image", key=key)}
+        try:
+            url = assets.save_image(request.files["image"],request.form.get("purpose")=="cover")
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            return {"error":"请选择有效的 JPG、PNG 或 WebP 静态图片，最多 2400 万像素。"},400
+        return {"url":url}
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import re
 import io
+from PIL import Image
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,8 +17,11 @@ class BlogTests(unittest.TestCase):
             self.assertEqual(reader.get("/studio").status_code, 404)
             self.assertEqual(client.post("/write").status_code, 403)
             token = re.search('name="csrf" value="(.*?)"', client.get("/write").text)[1]
+            buf = io.BytesIO()
+            Image.new("RGB",(30,20)).save(buf,"JPEG")
+            raw = buf.getvalue()
             image = client.post("/upload", data=dict(csrf=token,
-                image=(io.BytesIO(b"\xff\xd8\xfftest"), "example.jpg"))).json["url"]
+                image=(io.BytesIO(raw), "example.jpg"))).json["url"]
             data = dict(csrf=token,title="冬日",category="测试",summary="第一篇",
                         body=f"## 正文\n![]({image})\n<script>alert()</script>",cover="forest",action="draft")
             url = client.post("/write", data=data).location
@@ -34,7 +38,7 @@ class BlogTests(unittest.TestCase):
             self.assertEqual(reader.get(url).status_code,404)
             restored = blog.create_app(copy).test_client()
             self.assertIn("冬日",restored.get(url).text)
-            self.assertEqual(restored.get(image).data,b"\xff\xd8\xfftest")
+            self.assertEqual(restored.get(image).data,raw)
 
     def test_admin(self):
         with tempfile.TemporaryDirectory() as d:

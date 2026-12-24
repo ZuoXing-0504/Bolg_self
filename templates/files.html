@@ -1,10 +1,21 @@
 {% extends 'panel.html' %}
-{% block content %}<main class="page"><h1>文件管理</h1>
-<p class="quiet">包含文章、历史版本、临时稿和关于页使用的图片。</p>
-<div class="library">{% for img in items %}<div>
-<a href="/media/{{ img.key }}"><img loading="lazy" src="/media/{{ img.key }}" alt="{{ img.key[:8] }}"></a>
-<small>{{ img.mime }} · {{ (img.size/1024)|round(1) }} KB</small>
-{% if img.used %}<p>已引用</p>{% else %}
-<details><summary>清理未引用图片</summary><form method="post" action="/studio/files/{{ img.key }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button>确认永久删除</button></form></details>{% endif %}</div>
-{% else %}<p>还没有上传图片。</p>{% endfor %}</div>
-<div class="pager">{% if page>1 %}<a href="?page={{ page-1 }}">上一页</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">下一页</a>{% endif %}</div></main>{% endblock %}
+{% block title %}素材库 · {{ site.name }}{% endblock %}
+{% block content %}<main class="page">
+<div class="split"><h1>素材库</h1><a class="back" href="/write">去写文章 ↗</a></div>
+<div class="asset-tools">
+<div><button type="button" id="choose-file">＋ 上传图片</button>
+<input id="asset-file" type="file" hidden accept="image/jpeg,image/png,image/webp" data-csrf="{{ csrf }}"></div>
+<form method="get" class="asset-search"><input type="search" aria-label="搜索素材" name="q" value="{{ q }}" placeholder="按文件名搜索">
+<button class="ghost">搜索</button></form></div>
+<p class="quiet">JPG、PNG 或 WebP 静态图片，单张小于 5 MB。上传后自动压缩为 WebP。</p>
+<p id="asset-status" role="status"></p>
+{% if q %}<a class="back" href="/studio/files">清除搜索 ×</a>{% endif %}
+<div class="library assets">{% for img in items %}<div>
+<a href="/media/{{ img.key }}" target="_blank" rel="noopener"><img loading="lazy" src="/media/{{ img.key }}" alt="{{ img.name }}"></a>
+<strong title="{{ img.name }}">{{ img.name }}</strong>
+<small>{% if img.width %}{{ img.width }} × {{ img.height }} · {% endif %}{{ (img.size/1024)|round(1) }} KB</small>
+<a class="back" href="{{ url_for('write',cover='/media/' ~ img.key) }}">用作新文章封面 ↗</a>
+{% if img.used %}<small>已引用</small>{% else %}
+<details><summary>清理未引用图片</summary><form method="post" action="/studio/files/{{ img.key }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button>确认永久删除</button></form></details>{% endif %}
+</div>{% else %}<p class="asset-empty quiet">{{ '没有匹配的素材。' if q else '上传第一张图片，就能在文章之间复用。' }}</p>{% endfor %}</div>
+<div class="pager">{% if page>1 %}<a href="{{ url_for('panel.files',page=page-1,q=q) }}">上一页</a>{% endif %}{% if more %}<a href="{{ url_for('panel.files',page=page+1,q=q) }}">下一页</a>{% endif %}</div></main>{% endblock %}

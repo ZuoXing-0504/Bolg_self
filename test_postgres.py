@@ -53,12 +53,16 @@ class Migration(unittest.TestCase):
             post("/admin/login",username="admin",password=password)
             for link in ("/studio","/admin/reports","/studio/files","/admin/users","/admin/comments","/admin/users/1"):
                 self.assertEqual(client.get(link).status_code,200)
+            from io import BytesIO
+            blob = Path("static/lake.webp").read_bytes()
+            cover = post("/upload",image=(BytesIO(blob),"lake.webp"),purpose="cover").json["url"]
+            self.assertEqual(client.get("/studio/files?pick=1").json["items"][0]["url"],cover)
             token = "a"*32
             self.assertEqual(post("/write/autosave/0",workspace=token,title="new",category="a",summary="s",
-                                  body="content",tags="tag",cover="lake").status_code,200)
+                                  body="content",tags="tag",cover=cover).status_code,200)
             self.assertIn('value="tag"',client.get("/write?workspace="+token).text)
             self.assertEqual(post("/write",workspace=token,title="new",category="a",summary="s",body="content",
-                                  action="schedule",due="2099-01-01T12:00",cover="lake",
+                                  action="schedule",due="2099-01-01T12:00",cover=cover,
                                   pinned="1",tags="tag").location,"/studio#articles")
             import publishing
             connection = postgres_store.database(url)()
@@ -75,7 +79,7 @@ class Migration(unittest.TestCase):
             db = blog.connect(dest)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0],"ok")
             self.assertEqual(db.execute("SELECT count(*) FROM posts").fetchone()[0],4)
-            self.assertEqual(db.execute("SELECT content FROM images").fetchone()[0],b"pngdata")
+            self.assertEqual(db.execute("SELECT content FROM images WHERE key='demo'").fetchone()[0],b"pngdata")
             self.assertEqual(db.execute("SELECT count(*) FROM admin").fetchone()[0],0)
             self.assertEqual(db.execute("SELECT count(*) FROM comments").fetchone()[0],2)
             self.assertIsNone(db.execute("SELECT joined FROM members WHERE name='小林'").fetchone()[0])
@@ -88,3 +92,5 @@ class Migration(unittest.TestCase):
             restored = blog.create_app(dest,web=True).test_client()
             self.assertIn("test-note",restored.get("/square").text)
             self.assertIn("new",restored.get("/post/4").text)
+            self.assertIn(cover,restored.get("/").text)
+            self.assertEqual(restored.get(cover).status_code,200)

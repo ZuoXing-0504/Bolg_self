@@ -55,24 +55,32 @@ def logs():
     return render_template("logs.html",items=items)
 
 
-REFERENCED = """EXISTS(SELECT 1 FROM posts WHERE instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM revisions WHERE instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM autosaves WHERE instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM workspaces WHERE instr(body,'/media/'||images.key)>0)
+REFERENCED = """EXISTS(SELECT 1 FROM posts WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM revisions WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM autosaves WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM workspaces WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
     OR EXISTS(SELECT 1 FROM site WHERE instr(bio,'/media/'||images.key)>0)"""
 
 
 @panel.get("/studio/files")
 def files():
     page = min(1000000,max(1,request.args.get("page",1,type=int)))
-    items = g.db.execute(f"""SELECT key,mime,length(content) AS size,
-        ({REFERENCED}) AS used FROM images ORDER BY key LIMIT 25 OFFSET ?""",((page-1)*24,)).fetchall()
-    return render_template("files.html",items=items[:24],page=page,more=len(items)>24)
+    q = request.args.get("q","").strip()[:120]
+    items = g.db.execute(f"""SELECT images.key,mime,length(content) AS size,
+        coalesce(filename,images.key) AS name,width,height,({REFERENCED}) AS used
+        FROM images LEFT JOIN image_info ON images.key=image_key
+        WHERE instr(lower(coalesce(filename,images.key)),lower(?))>0
+        ORDER BY coalesce(added,'') DESC,images.key LIMIT 25 OFFSET ?""",(q,(page-1)*24)).fetchall()
+    if request.args.get("pick")=="1":
+        return {"items":[{"url":"/media/"+r["key"],"name":r["name"]} for r in items[:24]],
+                "more":len(items)>24}
+    return render_template("files.html",items=items[:24],page=page,more=len(items)>24,q=q)
 
 
 @panel.post("/studio/files/<key>/remove")
 def remove(key):
     with g.db:
+        g.db.execute("BEGIN IMMEDIATE")
         result = g.db.execute(f"DELETE FROM images WHERE key=? AND NOT ({REFERENCED})",(key,))
         if not result.rowcount:
             abort(409)

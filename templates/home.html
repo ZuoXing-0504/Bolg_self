@@ -24,7 +24,7 @@
 <div class="grid collection">
 {% for p in posts %}
 <a class="card" href="/post/{{ p.id }}">
-<img src="/static/{{ p.cover }}.webp" alt=""{% if loop.index>3 %} loading="lazy"{% endif %}>
+<img src="{{ cover_url(p.cover) }}" alt=""{% if loop.index>3 %} loading="lazy"{% endif %}>
 <div class="excerpt"><div class="meta">{% if p.pinned %}<span class="seal">置顶</span>{% elif loop.first and page==1 and not category and not tag and not q %}<span class="seal">最新</span>{% endif %}<b>{{ p.category }}</b><time>{{ p.created[:10]|replace('-','.') }}</time></div>
 <h2>{{ p.title }}</h2>
 <p>{{ p.summary }}</p><small>{{ p.hits }} 次阅读　·　{{ p.comments }} 条评论</small></div>

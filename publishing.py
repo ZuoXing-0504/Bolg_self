@@ -1,5 +1,6 @@
 """Publishing metadata, scheduled release and Markdown exchange."""
 import json
+import assets
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -84,7 +85,7 @@ def parse_file(upload):
             raise ValueError
         s.encode("utf-8")
     if (not text or not 1<=len(title.strip())<=120 or not 1<=len(category)<=18 or
-            len(summary)>150 or cover not in {"forest","lake","sunset"}):
+            len(summary)>150 or (cover not in assets.BUILTINS and not assets.MEDIA.fullmatch(cover))):
         raise ValueError
     return (title.strip(),category,summary,text,cover),split_tags(tags)
 
@@ -108,6 +109,10 @@ def register(app,find_post):
             return redirect("/studio")
         stamp = datetime.now(ZONE).isoformat()
         with g.db:
+            g.db.execute("BEGIN IMMEDIATE")
+            if not assets.exists(fields[-1]):
+                fields = (*fields[:-1],"forest")
+                flash("原封面不在本站素材库中，已改用松林。")
             pid = g.db.execute("""INSERT INTO posts(title,category,summary,body,cover,created,updated_at,published)
                 VALUES(?,?,?,?,?,?,?,0) RETURNING id""",(*fields,stamp,stamp)).fetchone()[0]
             save_options(pid,labels,0,None)
