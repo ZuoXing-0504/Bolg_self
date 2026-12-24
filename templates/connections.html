@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block main %}<main class="page"><a href="/people/{{ uid }}">← {{ person.name }}</a>
+<h1>{{ '关注列表' if group=='following' else '粉丝列表' }}</h1>
+{% for m in items %}<a class="record" href="/people/{{ m.id }}">{{ m.name }} ↗</a>
+{% else %}<p class="quiet">暂无成员。</p>{% endfor %}{% include 'entry_pages.html' %}</main>{% endblock %}

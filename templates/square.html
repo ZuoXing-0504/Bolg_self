@@ -12,6 +12,6 @@
 {% endif %}
 {% for e in entries %}<div class="record">
 <div class="split"><a href="/people/{{ e.member_id }}"><strong>{{ e.name }}</strong></a><small>{{ e.stamp[:16]|replace('T',' ') }}</small></div>
-{% if e.post_id %}<a class="back" href="/post/{{ e.post_id }}">发表了文章《{{ e.title }}》</a>{% else %}<p>{{ e.content }}</p>{% endif %}</div>
+{% if e.post_id %}<a class="back" href="/post/{{ e.post_id }}">发表了文章《{{ e.title }}》</a>{% else %}<a href="/notes/{{ e.id }}"><p>{{ e.content }}</p><small>赞 {{ e.likes }}　评论 {{ e.replies }}　查看动态 ↗</small></a>{% endif %}</div>
 {% else %}<p class="empty quiet">{{ '关注作者后，他们的动态会出现在这里。' if only else '还没有公开动态。' }}</p>{% endfor %}
 {% include 'entry_pages.html' %}</main>{% endblock %}

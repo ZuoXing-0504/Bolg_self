@@ -18,6 +18,7 @@ import mail_signup
 import user_admin
 import dashboard
 import accounts
+import interactions
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()

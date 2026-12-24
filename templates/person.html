@@ -2,9 +2,9 @@
 {% block title %}{{ person.name }} · {{ site.name }}{% endblock %}
 {% block main %}<main class="page">
 {% if person.has_avatar %}<img width="88" height="88" class="portrait" src="/avatars/{{ person.id }}" alt="头像">{% endif %}
-<h1>{{ person.name }}</h1><p>{{ person.bio or '' }}</p>
+<h1>{{ person.name }}</h1><div class="actions"><a href="/people/{{ person.id }}/following">关注列表</a><a href="/people/{{ person.id }}/followers">粉丝列表</a></div><p>{{ person.bio or '' }}</p>
 {% if g.member and g.member.id!=person.id %}
 <form action="/people/{{ person.id }}/follow" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="action" value="{{ 'unfollow' if following else 'follow' }}">{{ '取消关注' if following else '关注' }}</button></form>{% endif %}
-{% if updates %}<h2>近期动态</h2>{% for e in updates %}<div class="record">{% if e.post_id %}<a class="back" href="/post/{{ e.post_id }}">{{ e.title }}</a>{% else %}<p>{{ e.content }}</p>{% endif %}</div>{% endfor %}{% endif %}
+{% if updates %}<h2>近期动态</h2>{% for e in updates %}<div class="record">{% if e.post_id %}<a class="back" href="/post/{{ e.post_id }}">{{ e.title }}</a>{% else %}<a href="/notes/{{ e.id }}"><p>{{ e.content }}</p></a>{% endif %}</div>{% endfor %}{% endif %}
 <h2>近期公开发言</h2>
 {% for c in comments %}<a class="record" href="/comments/{{ c.id }}"><small>{{ c.created[:10] }}</small><p>{{ c.content }}</p></a>{% else %}<p>还没有公开发言。</p>{% endfor %}</main>{% endblock %}

@@ -56,7 +56,11 @@ def square():
     uid = g.member["id"] if g.member else 0
     only = bool(uid and request.args.get("feed")=="following")
     page = min(100000,max(1,request.args.get("page",1,type=int)))
-    entries = rows("""SELECT e.*,m.name FROM entries e JOIN members m ON e.member_id=m.id
+    entries = rows("""SELECT e.*,m.name,
+        (SELECT count(*) FROM note_likes WHERE entry_id=e.id) AS likes,
+        (SELECT count(*) FROM note_comments c JOIN members u ON u.id=c.member_id
+         WHERE c.entry_id=e.id AND c.state='live' AND u.disabled=0) AS replies
+        FROM entries e JOIN members m ON e.member_id=m.id
         LEFT JOIN posts p ON e.post_id=p.id WHERE m.disabled=0 AND e.state='live'
         AND (e.post_id IS NULL OR p.published=1) AND
         (?=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.author=e.member_id AND f.follower=?))
@@ -87,8 +91,9 @@ def submit():
                 VALUES(?,?,?,?,?)""",(uid,title,body,now(),"live" if live else "pending"))
         flash("动态已发布。" if live else "已进入审核队列。")
         return redirect("/square" if live else "/submit")
-    mine = rows("SELECT * FROM entries WHERE member_id=? ORDER BY id DESC LIMIT 50",uid)
-    return render_template("submit.html",mine=mine)
+    page = min(100000,max(1,request.args.get("page",1,type=int)))
+    mine = rows("SELECT * FROM entries WHERE member_id=? ORDER BY id DESC LIMIT 21 OFFSET ?",uid,(page-1)*20)
+    return render_template("submit.html",mine=mine[:20],page=page,more=len(mine)>20)
 
 
 @moderation.route("/admin/entries",methods=["POST","GET"])

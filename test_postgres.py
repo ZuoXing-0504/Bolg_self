@@ -45,9 +45,12 @@ class Migration(unittest.TestCase):
             self.assertEqual(client.get("/me").status_code,200)
             post("/submit",kind="note",content="test-note")
             self.assertIn("test-note",client.get("/square").text)
+            post("/notes/1",action="like")
+            post("/notes/1",action="reply",content="note-reply")
+            self.assertIn("note-reply",client.get("/notes/1").text)
             post("/signout")
             post("/admin/login",username="admin",password=password)
-            for link in ("/studio","/studio/files","/admin/users","/admin/comments","/admin/users/1"):
+            for link in ("/studio","/admin/reports","/studio/files","/admin/users","/admin/comments","/admin/users/1"):
                 self.assertEqual(client.get(link).status_code,200)
             self.assertEqual(post("/write",title="new",category="a",summary="s",body="content",
                                   action="publish",cover="lake").location,"/post/4")

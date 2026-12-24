@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from 'manage.html' import controls with context %}
+{% block main %}<main class="page"><a href="/square">← 动态广场</a>
+<h1><a href="/people/{{ e.member_id }}">{{ e.name }}</a></h1>
+<div class="record"><small>{{ e.stamp[:16]|replace('T',' ') }}</small><p>{{ e.content }}</p>
+<div class="actions">{% if g.member %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<button class="ghost" name="action" value="{{ 'unlike' if liked else 'like' }}">{{ '取消赞' if liked else '赞' }} {{ likes }}</button></form>
+{% else %}<span>赞 {{ likes }}</span>{% endif %}{{ controls('note',e) }}</div></div>
+<h2>评论</h2>{% if g.member %}<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="content" aria-label="动态评论" rows="3" maxlength="1000" required></textarea>
+<button name="action" value="reply">发表评论</button></form>{% elif not editor %}<a href="/signin">登录后互动 ↗</a>{% endif %}
+{% for c in items %}<div class="record"><a href="/people/{{ c.member_id }}">{{ c.name }}</a>
+<small>{{ c.stamp[:16]|replace('T',' ') }} {{ '待审核' if c.state=='pending' }}</small>
+<p>{{ c.content }}</p>{{ controls('reply',c) }}</div>{% endfor %}
+{% include 'entry_pages.html' %}</main>{% endblock %}

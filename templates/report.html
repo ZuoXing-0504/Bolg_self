@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block main %}<main class="page"><h1>举报内容</h1><p>{{ item.content }}</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>举报原因<textarea name="reason" maxlength="300" required></textarea></label>
+<button>提交举报</button></form></main>{% endblock %}

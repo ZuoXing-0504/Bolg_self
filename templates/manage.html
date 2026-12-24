@@ -1,0 +1,13 @@
+{% macro controls(kind,item) %}
+{% if g.member and item.member_id==g.member.id %}
+<details class="manage"><summary>管理</summary>
+<form method="post" action="/mine/{{ kind }}/{{ item.id }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if (kind!='note' and item.state!='hidden') or (kind=='note' and item.title and item.state=='pending') %}
+{% if kind=='note' %}<input name="title" value="{{ item.title }}" aria-label="标题" required maxlength="120">{% endif %}
+<textarea name="content" aria-label="修改内容" required rows="4" maxlength="{{ 50000 if kind=='note' else 1000 }}">{{ item.content }}</textarea>
+<button name="action" value="edit">保存修改</button>{% endif %}
+<button name="action" value="delete" formnovalidate class="ghost" data-remove>{{ '撤回' if kind=='note' and item.title else '删除' }}</button>
+</form></details>
+{% elif g.member %}<a class="quiet" href="/report/{{ kind }}/{{ item.id }}">举报</a>{% endif %}
+{% endmacro %}

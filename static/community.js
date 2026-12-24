@@ -113,3 +113,7 @@ area?.addEventListener('click', async event => {
     btn.textContent = '加载失败，点击重试'
   }
 })
+
+document.addEventListener('click', event => {
+  if (event.target.closest('[data-remove]') && !confirm('确定移除这条内容？删除动态也会删除其下的评论。')) event.preventDefault()
+})

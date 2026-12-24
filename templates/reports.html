@@ -1,0 +1,14 @@
+{% extends "panel.html" %}
+{% block content %}<h1>举报与动态评论</h1>
+{% macro actions(id,options) %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="id" value="{{ id }}">{% for key,label in options %}
+<button name="action" value="{{ key }}">{{ label }}</button>{% endfor %}</form>{% endmacro %}
+<h2>待处理举报</h2>{% for r,item in items %}<div class="record">
+<small>{{ {'note':'动态','reply':'动态评论','comment':'发言'}[r.kind] }} #{{ r.target }} · {{ r.stamp[:10] }}</small>
+<p>{{ item.content if item else '内容已不可见' }}</p><p>举报原因　{{ r.reason }}</p>
+{{ actions(r.id,[('hide','隐藏内容'),('dismiss','忽略举报')]) }}</div>
+{% else %}<p>暂无举报。</p>{% endfor %}
+<h2>待审核动态评论</h2>{% for c in pending %}<div class="record">
+<a href="/notes/{{ c.entry_id }}">{{ c.name }} · 查看动态</a><p>{{ c.content }}</p>
+{{ actions(c.id,[('live','通过'),('hidden','隐藏')]) }}</div>
+{% else %}<p>暂无待审核评论。</p>{% endfor %}{% endblock %}

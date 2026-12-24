@@ -124,3 +124,5 @@ summary{cursor:pointer;font-size:14px;color:#565758}
 .note-box small{color:var(--soft)}
 @media(max-width:990px){nav{gap:18px;margin-right:16px}}
 @media(max-width:820px){nav{margin:0}}
+
+.manage{margin:.7rem 0}.manage summary,.comment-actions a{font-size:14px;cursor:pointer}.manage button{margin:.6rem .4rem 0 0}.record p{overflow-wrap:anywhere}

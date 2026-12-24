@@ -9,6 +9,7 @@
   <div class="comment-actions">
    <button type="button" class="like" data-id="{{ c.id }}" aria-label="点赞" aria-pressed="{{ 'true' if c.liked else 'false' }}"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.7"><path d="M12 21C8 17 2 13 2 7.9 2 2.6 8.2 1 12 5.5 15.8 1 22 2.6 22 7.9 22 13 16 17 12 21Z"/></svg><span>{{ c.likes }}</span></button>
    {% if enabled %}<button type="button" class="reply" data-id="{{ c.id }}" data-name="{{ c.author }}">回复</button>{% endif %}
+   {% if g.member and c.member_id!=g.member.id and c.reason!='removed' %}<a href="/report/comment/{{ c.id }}">举报</a>{% endif %}
   </div>
  </div>
 </div>
