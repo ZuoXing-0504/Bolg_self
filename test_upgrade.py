@@ -32,3 +32,16 @@ class Upgrades(unittest.TestCase):
         self.assertNotIn("comment-5",self.client.get("/guestbook").text)
         self.assertIn("comment-5",self.client.get("/comments/1/replies?start=4").text)
         self.assertIn("comment-10",self.client.get("/comments/11",follow_redirects=True).text)
+
+
+    def test_versions(self):
+        data = dict(title="自动保存",body="## 草稿",category="技术",cover="lake",summary="概要")
+        self.assertTrue(self.post("/write/autosave/1",**data).json["ok"])
+        self.assertIn("自动保存",self.client.get("/write/1?recover=1").text)
+        self.assertIn("<h2>",self.post("/write/preview",**data).json["html"])
+        self.post("/write/1",action="publish",**data)
+        self.assertIn("历史版本",self.client.get("/write/1").text)
+        self.post("/write/1",action="delete")
+        self.assertIn("自动保存",self.client.get("/studio/trash").text)
+        self.post("/studio/restore/1")
+        self.assertEqual(self.db.execute("SELECT published FROM posts WHERE id=1").fetchone()[0],0)

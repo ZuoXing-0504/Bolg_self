@@ -13,7 +13,7 @@
 {% for p in posts %}
 <a class="row" href="/write/{{ p.id }}"><small>{{ '已发布' if p.published else '草稿' }}</small>{{ p.title }}</a>
 {% endfor %}
-<h2>站点设置</h2>
+<p><a href="/studio/trash" class="back">回收站</a></p><h2>站点设置</h2>
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label>博客名称<input name="name" value="{{ site.name }}" required maxlength="16"></label>

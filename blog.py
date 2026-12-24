@@ -50,9 +50,16 @@ def initialize(path):
                     version TEXT NOT NULL, initial INTEGER NOT NULL);
             """)
             columns = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
-            for col in ("published_at", "updated_at"):
+            for col in ("published_at", "updated_at", "trashed"):
                 if col not in columns:
                     db.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS revisions (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+                  title TEXT, category TEXT, summary TEXT, body TEXT, cover TEXT, saved TEXT);
+                CREATE TABLE IF NOT EXISTS autosaves (
+                  slot INTEGER PRIMARY KEY, title TEXT, category TEXT, summary TEXT, body TEXT, cover TEXT, saved TEXT);
+            """)
             db.executescript(community.SCHEMA)
             mail_signup.initialize(db)
             user_admin.initialize(db)
@@ -194,7 +201,7 @@ def create_app(path=DATABASE, editor=False, web=False):
 
     def find_post(pid):
         row = g.db.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
-        if row is None or (not g.editor and not row["published"]):
+        if row is None or row["trashed"] or (not g.editor and not row["published"]):
             abort(404)
         return row
 
@@ -316,20 +323,55 @@ def register_editor(app, find_post):
                 g.db.execute("UPDATE site SET name=?,subtitle=?,bio=? WHERE id=1",
                              (name, request.form["subtitle"], request.form["bio"]))
             return redirect(url_for("home"))
-        rows = g.db.execute("SELECT id,title,published FROM posts ORDER BY id DESC").fetchall()
+        rows = g.db.execute("SELECT id,title,published FROM posts WHERE trashed IS NULL ORDER BY id DESC").fetchall()
         pending = g.db.execute("SELECT count(*) FROM comments WHERE state='pending'").fetchone()[0]
         return render_template("studio.html", posts=rows, pending=pending)
+
+    @app.get("/studio/trash")
+    def trash():
+        posts = g.db.execute("SELECT id,title,trashed FROM posts WHERE trashed IS NOT NULL ORDER BY trashed DESC")
+        return render_template("trash.html",posts=posts)
+
+    @app.post("/studio/restore/<int:pid>")
+    def restore(pid):
+        with g.db:
+            g.db.execute("UPDATE posts SET trashed=NULL WHERE id=? AND trashed IS NOT NULL",(pid,))
+        return redirect(url_for("write",pid=pid))
+
+    @app.post("/write/preview")
+    def preview():
+        return {"html":markdown.render(request.form["body"])}
+
+    @app.post("/write/autosave/<int:slot>")
+    def autosave(slot):
+        if slot:
+            find_post(slot)
+        fields = [request.form[key] for key in ("title","category","summary","body","cover")]
+        with g.db:
+            g.db.execute("""INSERT INTO autosaves(slot,title,category,summary,body,cover,saved)
+                VALUES(?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET title=excluded.title,
+                category=excluded.category,summary=excluded.summary,body=excluded.body,
+                cover=excluded.cover,saved=excluded.saved""",(slot,*fields,now()))
+        return {"ok": True}
 
     @app.route("/write", methods=["GET", "POST"])
     @app.route("/write/<int:pid>", methods=["GET", "POST"])
     def write(pid=None):
         post = find_post(pid) if pid is not None else None
         if request.method == "GET":
-            return render_template("write.html", post=post)
+            autosaved = g.db.execute("SELECT * FROM autosaves WHERE slot=?", (pid or 0,)).fetchone()
+            history = g.db.execute("SELECT id,saved,title FROM revisions WHERE post_id=? ORDER BY id DESC",(pid,)).fetchall()
+            draft = post
+            if request.args.get("recover") and autosaved:
+                draft = autosaved
+            elif request.args.get("rev"):
+                draft = g.db.execute("SELECT * FROM revisions WHERE post_id=? AND id=?",
+                                     (pid,request.args["rev"])).fetchone() or post
+            return render_template("write.html",post=post, draft=draft, history=history, autosaved=autosaved)
         f = request.form
         if f.get("action") == "delete" and post:
             with g.db:
-                g.db.execute("DELETE FROM posts WHERE id=?", (pid,))
+                g.db.execute("UPDATE posts SET published=0,trashed=? WHERE id=?", (now(),pid))
             return redirect(url_for("studio"))
         fields = (f["title"].strip(), f["category"].strip() or "随笔",
                   f["summary"].strip() or f["body"].strip()[:64], f["body"].strip(),
@@ -338,7 +380,10 @@ def register_editor(app, find_post):
             abort(400)
         stamp = now()
         with g.db:
+            g.db.execute("DELETE FROM autosaves WHERE slot=?", (pid or 0,))
             if post:
+                g.db.execute("""INSERT INTO revisions(post_id,title,category,summary,body,cover,saved)
+                    SELECT id,title,category,summary,body,cover,updated_at FROM posts WHERE id=?""", (pid,))
                 g.db.execute("""UPDATE posts SET title=?,category=?,summary=?,body=?,
                     published=?,cover=?,updated_at=?,published_at=coalesce(published_at,?)
                     WHERE id=?""", (*fields, stamp, stamp if fields[4] else None, pid))
