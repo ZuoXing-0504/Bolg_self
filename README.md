@@ -33,3 +33,8 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
     docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
 
 数据库、配置和备份分别位于 database、settings、archives 卷。不要使用 down -v。scheduler 按北京时间每分钟调度，03:15 执行每日备份，停机后当日补跑。使用 docker compose exec blog-scheduler sh deploy/backup.sh 立即备份。数据库服务无宿主机映射。
+
+
+## 回归测试
+
+测试套件覆盖注册与邮件模拟、管理员权限、社区、编辑发布、定时发布、素材、并发冲突、回滚和数据库还原。运行 python tests/load_local.py 对本机开发端口并发读取五种页面，仅用于测试数据库。使用 docker stats --no-stream 查看资源，使用 pg_stat_activity 统计连接。
