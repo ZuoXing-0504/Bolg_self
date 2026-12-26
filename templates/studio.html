@@ -10,6 +10,7 @@
 <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>退出登录</button></form>
 </div>{% endif %}
 <div class="actions"><h1>写作台</h1><a class="button" href="/write">＋ 写文章</a></div>
+{% if backup_failed %}<p role="alert" class="notice"><a href="/studio/backups">最近一次定时备份失败，请检查备份存储和任务日志。</a></p>{% endif %}
 <div class="stats">{% for label,num in metrics %}<div>{{ label }}<strong>{{ num }}</strong></div>{% endfor %}</div>
 <h2>近 14 天浏览量</h2>
 <div class="trend">{% for day,num in series %}<div title="{{ day }} · {{ num }}">{{ num }}<progress max="{{ peak }}" value="{{ num }}"></progress><small>{{ day[-2:] }}</small></div>{% endfor %}</div>

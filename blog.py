@@ -276,7 +276,7 @@ def register_editor(app, find_post):
         rows = community.rows("""SELECT p.id,p.title,p.published,p.category,o.due,o.pinned
             FROM posts p LEFT JOIN publishing o ON o.post_id=p.id WHERE trashed IS NULL ORDER BY p.id DESC""")
         pending = g.db.execute("SELECT count(*) FROM comments WHERE state='pending'").fetchone()[0]
-        return render_template("studio.html", posts=rows, pending=pending, **dashboard.stats(now()[:10]))
+        return render_template("studio.html", posts=rows, pending=pending, backup_failed=(snapshots.ROOT/"failed").exists(), **dashboard.stats(now()[:10]))
 
     @app.get("/studio/trash")
     def trash():
@@ -291,8 +291,8 @@ def register_editor(app, find_post):
 
     @app.get("/studio/backups")
     def backup_history():
-        folder = ROOT/"backups"
-        items = [(f.name,round(f.stat().st_size/1048576,2)) for f in folder.glob("daily-*")
+        folder = snapshots.ROOT
+        items = [(f.name,round(f.stat().st_size/1048576,2)) for f in folder.glob("*.dump")
                  if f.suffix == ".dump"]
         return render_template("backups.html",items=sorted(items,reverse=True),
                                failed=(folder/"failed").exists())

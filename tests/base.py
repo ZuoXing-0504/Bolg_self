@@ -50,10 +50,9 @@ class DatabaseTest(unittest.TestCase):
         return app
 
     def restore_copy(self,archive):
-        import snapshots, subprocess
+        import snapshots
         url = self.new_database()
-        subprocess.run(["pg_restore","-e","--no-owner","-d",url.database,str(archive)],
-                       env=snapshots.pg_env(url),check=True)
+        snapshots.restore(archive,url)
         pool = storage.engine(url)
         self.addCleanup(pool.dispose)
         db = storage.Connection(pool)
