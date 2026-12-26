@@ -39,7 +39,7 @@ def article(source):
 def discovery(app):
     def published():
         return g.db.execute("""SELECT id,title,summary,updated_at FROM posts
-            WHERE published=1 ORDER BY published_at DESC,id DESC""").fetchall()
+            WHERE published=true ORDER BY published_at DESC,id DESC""").fetchall()
 
     @app.get("/robots.txt")
     def robots():

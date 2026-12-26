@@ -5,16 +5,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 import blog
+import storage
+from tests.base import DatabaseTest
 
 
-class EmailTests(unittest.TestCase):
-    def setUp(self):
+class EmailTests(DatabaseTest):
+    def setup_case(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        path = Path(folder.name)/"test.db"
-        self.app = blog.create_app(path, web=True)
+        path = Path(folder.name)
+        self.app = self.app_for(path, web=True)
         self.app.testing = True
-        self.db = blog.connect(path)
+        self.db = storage.Connection(self.pool)
         self.addCleanup(self.db.close)
         blog.set_password(self.db,blog.generate_password_hash("test-blog-admin"),False)
         self.admin = self.app.test_client()
@@ -58,11 +60,11 @@ class EmailTests(unittest.TestCase):
     def test_backup_and_expiry(self):
         code = self.issue()
         download = self.post(self.admin,"/admin/backup")
-        path = self.app.config["SMTP_FILE"].parent / "download.db"
+        path = self.app.config["SMTP_FILE"].parent / "download.dump"
         path.write_bytes(download.data)
         self.assertNotIn(b"demotestsecret",download.data)
         download.close()
-        db = blog.connect(path)
+        db = self.restore_copy(path)
         for table in ("signup_codes","mail_events","admin"):
             self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0],0)
         db.close()

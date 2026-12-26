@@ -7,18 +7,6 @@ users = Blueprint("users", __name__, url_prefix="/admin/users")
 PAGE_SIZE = 20
 
 
-def initialize(db):
-    columns = {row[1] for row in db.execute("PRAGMA table_info(members)")}
-    if "disabled" not in columns:
-        db.execute("ALTER TABLE members ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0")
-    if "joined" not in columns:
-        db.execute("ALTER TABLE members ADD COLUMN joined TEXT")
-    db.execute("""CREATE TRIGGER IF NOT EXISTS member_joined AFTER INSERT ON members
-        WHEN NEW.joined IS NULL BEGIN
-          UPDATE members SET joined=datetime('now','+8 hours') WHERE id=NEW.id;
-        END""")
-
-
 @users.before_request
 def require_admin():
     if not g.editor:
@@ -39,8 +27,8 @@ def index():
     status = {"all": -1, "active": 0, "disabled": 1}.get(state)
     if status is None:
         abort(400)
-    where = """FROM members m WHERE (:status=-1 OR disabled=:status) AND
-        (instr(lower(m.name),lower(:q))>0 OR instr(lower(m.email),lower(:q))>0
+    where = """FROM members m WHERE (:status=-1 OR CAST(disabled AS int)=:status) AND
+        (strpos(lower(m.name),lower(:q))>0 OR strpos(lower(m.email),lower(:q))>0
          OR CAST(m.id AS TEXT)=:q)"""
     params = dict(q=query, status=status)
     total = g.db.execute("SELECT count(*) " + where, params).fetchone()[0]
@@ -57,16 +45,16 @@ def index():
 def detail(uid):
     if uid >= 2**63:
         abort(404)
-    member = g.db.execute("SELECT id,name,email,disabled,joined FROM members WHERE id=?",
+    member = g.db.execute("SELECT id,name,email,disabled,joined FROM members WHERE id=%s",
                           (uid,)).fetchone()
     if member is None:
         abort(404)
-    total = g.db.execute("SELECT count(*) FROM comments WHERE member_id=?", (uid,)).fetchone()[0]
+    total = g.db.execute("SELECT count(*) FROM comments WHERE member_id=%s", (uid,)).fetchone()[0]
     page, pages, offset = paginate(total)
     comments = g.db.execute("""SELECT c.id,c.content,c.created,c.state,p.title,v.id AS visible
         FROM comments c LEFT JOIN posts p ON c.post_id=p.id
-        LEFT JOIN visible_comments v ON v.id=c.id WHERE c.member_id=?
-        ORDER BY c.id DESC LIMIT ? OFFSET ?""", (uid,PAGE_SIZE,offset)).fetchall()
+        LEFT JOIN visible_comments v ON v.id=c.id WHERE c.member_id=%s
+        ORDER BY c.id DESC LIMIT %s OFFSET %s""", (uid,PAGE_SIZE,offset)).fetchall()
     return render_template("user_detail.html", member=member, comments=comments,
                            total=total, page=page, pages=pages)
 
@@ -76,10 +64,10 @@ def change_status(uid):
     action = request.form.get("action")
     if action not in ("disable", "enable") or uid >= 2**63:
         abort(400)
-    disabled = int(action == "disable")
+    disabled = action == "disable"
     with g.db:
-        result = g.db.execute("""UPDATE members SET disabled=?,version=?
-            WHERE id=? AND disabled<>?""", (disabled,secrets.token_hex(16),uid,disabled))
+        result = g.db.execute("""UPDATE members SET disabled=%s,version=%s
+            WHERE id=%s AND disabled<>%s""", (disabled,secrets.token_hex(16),uid,disabled))
         if not result.rowcount:
             abort(409)
     flash("该账号已停用，所有设备上的登录已失效。" if disabled else "账号已恢复，可重新登录。")

@@ -3,7 +3,8 @@ import re
 import os
 import secrets
 import storage
-from storage import initialize, connect
+from storage import database_url
+import snapshots
 import tempfile
 from datetime import datetime, timezone, timedelta
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -24,20 +25,7 @@ import assets
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
-DATABASE = Path(os.environ.get("BLOG_DB", ROOT / "data" / "blog.sqlite3")).resolve()
-
-
-
-def database_url():
-    url = os.getenv("FOLIO_DATABASE_URL")
-    config = Path("/etc/folio.env")
-    if not url and config.is_file() and ROOT == Path("/opt/folio"):
-        for line in config.read_text().splitlines():
-            if line.startswith("FOLIO_DATABASE_URL="):
-                url = line.split("=",1)[1].strip().strip(chr(34)).strip(chr(39))
-        if not url:
-            raise RuntimeError("请明确指定 FOLIO_DATABASE_URL，避免误用本地数据库")
-    return url
+DATA = Path(os.getenv("FOLIO_DATA",ROOT/"data"))
 
 
 def now():
@@ -61,39 +49,23 @@ def session_key(path):
     return key
 
 
-def backup(path=DATABASE, url=None):
-    if not url and not path.is_file():
-        raise FileNotFoundError(path)
-    folder = ROOT / "backups"
-    folder.mkdir(exist_ok=True)
-    output = folder / datetime.now().strftime("blog-%Y%m%d-%H%M%S-%f.sqlite3")
-    src, dest = storage.backend(path,url)() if url else connect(path), connect(output)
-    try:
-        src.backup(dest)
-        if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise RuntimeError("备份完整性校验失败")
-    finally:
-        src.close()
-        dest.close()
-    return output
-
-
 def set_password(db, encoded, initial=True):
     with db:
-        db.execute("INSERT INTO admin VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET password=excluded.password,version=excluded.version,initial=excluded.initial",
-                   (encoded, secrets.token_hex(24), int(initial)))
+        db.execute("INSERT INTO admin VALUES(1,%s,%s,%s) ON CONFLICT(id) DO UPDATE SET password=excluded.password,version=excluded.version,initial=excluded.initial",
+                   (encoded, secrets.token_hex(24), bool(initial)))
 
 
-def create_app(path=DATABASE, editor=False, web=False, url=None):
-    open_db = storage.backend(path,url)
+def create_app(data_dir=DATA, editor=False, web=False, url=None):
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True,exist_ok=True)
+    pool = storage.engine(url)
     app = Flask(__name__)
-    if url:
-        app.extensions["folio_database"] = open_db
+    app.extensions["folio_database"] = pool
     reading.discovery(app)
     app.jinja_env.globals.update(cover_url=assets.cover_url,builtin_covers=assets.BUILTINS)
-    app.config["SMTP_FILE"] = Path(path).parent / "qq-smtp.json"
+    app.config["SMTP_FILE"] = data_dir / "qq-smtp.json"
     app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
-    app.config.update(SECRET_KEY=session_key(path),
+    app.config.update(SECRET_KEY=session_key(data_dir/"blog"),
                       SESSION_COOKIE_NAME="__Host-folio" if web else "folio_local",
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=web,
                       SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
@@ -106,7 +78,7 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
             abort(403)
         if request.endpoint == "static":
             return
-        g.db = open_db()
+        g.db = storage.Connection(pool)
         g.editor = editor
         if web:
             g.account = g.db.execute("SELECT * FROM admin WHERE id=1").fetchone()
@@ -157,18 +129,18 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
         category = request.args.get("category", "")
         tag = request.args.get("tag","")[:20]
         labels = community.rows("""SELECT DISTINCT label FROM tags t JOIN posts p ON p.id=t.post_id
-            WHERE published=1 ORDER BY label""")
+            WHERE published=true ORDER BY label""")
         cats = g.db.execute("""SELECT DISTINCT category FROM posts
-            WHERE published=1 ORDER BY category""").fetchall()
+            WHERE published=true ORDER BY category""").fetchall()
         page = min(100000,max(1,request.args.get("page",1,type=int)))
         posts = community.rows("""SELECT p.id,title,category,summary,published_at AS created,cover,
-            coalesce(pub.pinned,0) AS pinned,coalesce(v.hits,0) AS hits, count(*) OVER() AS total,
+            coalesce(pub.pinned,false) AS pinned,coalesce(v.hits,0) AS hits, count(*) OVER() AS total,
             (SELECT count(*) FROM visible_comments c WHERE c.post_id=p.id) AS comments
             FROM posts p LEFT JOIN post_views v ON v.post_id=p.id LEFT JOIN publishing pub ON pub.post_id=p.id
-            WHERE published=1 AND (?='' OR category=?)
-            AND instr(lower(title||summary||category||body), lower(?))>0
-            AND (?='' OR EXISTS(SELECT 1 FROM tags t WHERE t.post_id=p.id AND t.label=?))
-            ORDER BY coalesce(pub.pinned,0) DESC,published_at DESC,p.id DESC LIMIT 7 OFFSET ?""",category,category,q,tag,tag,(page-1)*7)
+            WHERE published=true AND (%s='' OR category=%s)
+            AND strpos(lower(title||summary||category||body), lower(%s))>0
+            AND (%s='' OR EXISTS(SELECT 1 FROM tags t WHERE t.post_id=p.id AND t.label=%s))
+            ORDER BY coalesce(pub.pinned,false) DESC,published_at DESC,p.id DESC LIMIT 7 OFFSET %s""",category,category,q,tag,tag,(page-1)*7)
         total = posts[0]["total"] if posts else 0
         return render_template("home.html",posts=posts,cats=cats,q=q,category=category,
                                page=page,total=total,labels=labels,tag=tag,pages=(total+6)//7)
@@ -176,7 +148,7 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
     @app.get("/archive")
     def archive():
         posts = g.db.execute("""SELECT id,title,category,published_at AS created FROM posts
-            WHERE published=1 ORDER BY published_at DESC,id DESC""").fetchall()
+            WHERE published=true ORDER BY published_at DESC,id DESC""").fetchall()
         return render_template("archive.html", posts=posts)
 
     @app.get("/about")
@@ -185,7 +157,7 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
         return render_template("article.html", post=None, html=markdown.render(bio))
 
     def find_post(pid):
-        row = g.db.execute("SELECT * FROM posts WHERE id=?", (pid,)).fetchone()
+        row = g.db.execute("SELECT * FROM posts WHERE id=%s", (pid,)).fetchone()
         if row is None or row["trashed"] or (not g.editor and not row["published"]):
             abort(404)
         return row
@@ -196,25 +168,25 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
         discussion = community.discussion(pid) if (web or editor) and post["published"] else None
         html, toc = reading.article(post["body"])
         def adjacent(op,order):
-            return community.one(f"""SELECT id,title FROM posts WHERE published=1
-                AND (published_at,id) {op} (?,?) ORDER BY published_at {order},id {order} LIMIT 1""",
+            return community.one(f"""SELECT id,title FROM posts WHERE published=true
+                AND (published_at,id) {op} (%s,%s) ORDER BY published_at {order},id {order} LIMIT 1""",
                 post["published_at"],pid)
-        related = community.rows("""SELECT id,title FROM posts WHERE published=1 AND category=? AND id<>?
+        related = community.rows("""SELECT id,title FROM posts WHERE published=true AND category=%s AND id<>%s
             ORDER BY published_at DESC,id DESC LIMIT 3""",post["category"],pid)
         return render_template("article.html", post=post, html=html, toc=toc,related=related,labels=publishing.labels_for(pid),
                                older=adjacent("<","DESC"),newer=adjacent(">","ASC"),
-                               hits=community.one("SELECT coalesce(sum(hits),0) FROM post_views WHERE post_id=?",pid)[0],
-                               author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=?",pid),
+                               hits=community.one("SELECT coalesce(sum(hits),0) FROM post_views WHERE post_id=%s",pid)[0],
+                               author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=%s",pid),
                                discussion=discussion, favorite=g.get("member") and
-                               community.one("SELECT 1 FROM favorites WHERE member_id=? AND post_id=?",g.member["id"],pid))
+                               community.one("SELECT 1 FROM favorites WHERE member_id=%s AND post_id=%s",g.member["id"],pid))
 
     @app.get("/media/<key>")
     def image(key):
         if not g.editor and not g.db.execute("""SELECT 1 FROM posts
-            WHERE published=1 AND (instr(body,?)>0 OR cover=?) UNION ALL SELECT 1 FROM site
-            WHERE instr(bio,?)>0 LIMIT 1""", (request.path, request.path, request.path)).fetchone():
+            WHERE published=true AND (strpos(body,%s)>0 OR cover=%s) UNION ALL SELECT 1 FROM site
+            WHERE strpos(bio,%s)>0 LIMIT 1""", (request.path, request.path, request.path)).fetchone():
             abort(404)
-        row = g.db.execute("SELECT * FROM images WHERE key=?", (key,)).fetchone()
+        row = g.db.execute("SELECT * FROM images WHERE key=%s", (key,)).fetchone()
         if not row:
             abort(404)
         return Response(row["content"], mimetype=row["mime"])
@@ -234,29 +206,9 @@ def create_app(path=DATABASE, editor=False, web=False, url=None):
 def register_admin(app):
     @app.post("/admin/backup")
     def download_backup():
-        # Keep the temporary file private and stream it without loading it into RAM.
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "blog.sqlite3"
-            dest = connect(path)
-            try:
-                g.db.backup(dest)
-                dest.execute("PRAGMA secure_delete=ON")
-                with dest:
-                    dest.execute("DELETE FROM admin")
-                    dest.execute("DELETE FROM signup_codes")
-                    dest.execute("DELETE FROM mail_events")
-                dest.execute("VACUUM")
-                if dest.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                    abort(500)
-            finally:
-                dest.close()
-            stream = tempfile.TemporaryFile()
-            import shutil
-            with path.open("rb") as src:
-                shutil.copyfileobj(src, stream)
-            stream.seek(0)
+        stream = snapshots.download(g.db.pool.url)
         return send_file(stream, mimetype="application/octet-stream", as_attachment=True,
-                         download_name=datetime.now().strftime("blog-%Y%m%d-%H%M%S.sqlite3"))
+                         download_name=datetime.now().strftime("blog-%Y%m%d-%H%M%S.dump"))
 
     @app.get("/admin")
     @app.get("/admin/")
@@ -303,7 +255,7 @@ def register_admin(app):
     @app.post("/admin/logout")
     def logout():
         with g.db:
-            g.db.execute("UPDATE admin SET version=? WHERE version=?",
+            g.db.execute("UPDATE admin SET version=%s WHERE version=%s",
                          (secrets.token_hex(24), session["version"]))
         session.clear()
         return redirect(url_for("login"))
@@ -318,7 +270,7 @@ def register_editor(app, find_post):
             if not name:
                 abort(400)
             with g.db:
-                g.db.execute("UPDATE site SET name=?,subtitle=?,bio=? WHERE id=1",
+                g.db.execute("UPDATE site SET name=%s,subtitle=%s,bio=%s WHERE id=1",
                              (name, request.form["subtitle"], request.form["bio"]))
             return redirect(url_for("home"))
         rows = community.rows("""SELECT p.id,p.title,p.published,p.category,o.due,o.pinned
@@ -334,14 +286,14 @@ def register_editor(app, find_post):
     @app.post("/studio/restore/<int:pid>")
     def restore(pid):
         with g.db:
-            g.db.execute("UPDATE posts SET trashed=NULL WHERE id=? AND trashed IS NOT NULL",(pid,))
+            g.db.execute("UPDATE posts SET trashed=NULL WHERE id=%s AND trashed IS NOT NULL",(pid,))
         return redirect(url_for("write",pid=pid))
 
     @app.get("/studio/backups")
     def backup_history():
         folder = ROOT/"backups"
         items = [(f.name,round(f.stat().st_size/1048576,2)) for f in folder.glob("daily-*")
-                 if f.suffix in {".dump",".sqlite3"}]
+                 if f.suffix == ".dump"]
         return render_template("backups.html",items=sorted(items,reverse=True),
                                failed=(folder/"failed").exists())
 
@@ -358,13 +310,13 @@ def register_editor(app, find_post):
             values = [request.form[k] for k in ("title","category","summary","body","cover")]
             with g.db:
                 assets.lock_cover(values[-1])
-                g.db.execute("""INSERT INTO workspaces VALUES(?,?,?,?,?,?,?,?)
+                g.db.execute("""INSERT INTO workspaces VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT(token) DO UPDATE SET title=excluded.title,category=excluded.category,
                     summary=excluded.summary,body=excluded.body,cover=excluded.cover,saved=excluded.saved""",
                     (token,slot,*values,now()))
-                g.db.execute("""INSERT INTO workspace_options VALUES(?,?,?,?)
+                g.db.execute("""INSERT INTO workspace_options VALUES(%s,%s,%s,%s)
                     ON CONFLICT(token) DO UPDATE SET labels=excluded.labels,pinned=excluded.pinned,due=excluded.due""",
-                    (token,request.form.get("tags",""),int("pinned" in request.form),request.form.get("due","")))
+                    (token,request.form.get("tags",""),bool("pinned" in request.form),request.form.get("due","")))
             return {"ok":True}
         if not slot:
             abort(400)
@@ -373,7 +325,7 @@ def register_editor(app, find_post):
         with g.db:
             assets.lock_cover(fields[-1])
             g.db.execute("""INSERT INTO autosaves(slot,title,category,summary,body,cover,saved)
-                VALUES(?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET title=excluded.title,
+                VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(slot) DO UPDATE SET title=excluded.title,
                 category=excluded.category,summary=excluded.summary,body=excluded.body,
                 cover=excluded.cover,saved=excluded.saved""",(slot,*fields,now()))
         return {"ok": True}
@@ -383,19 +335,19 @@ def register_editor(app, find_post):
     def write(pid=None):
         post = find_post(pid) if pid is not None else None
         if request.method == "GET":
-            autosaved = g.db.execute("SELECT * FROM autosaves WHERE slot=?", (pid or 0,)).fetchone()
-            history = g.db.execute("SELECT id,saved,title FROM revisions WHERE post_id=? ORDER BY id DESC",(pid,)).fetchall()
+            autosaved = g.db.execute("SELECT * FROM autosaves WHERE slot=%s", (pid or 0,)).fetchone()
+            history = g.db.execute("SELECT id,saved,title FROM revisions WHERE post_id=%s ORDER BY id DESC",(pid,)).fetchall()
             draft = post
-            saved = g.db.execute("SELECT token,title,saved FROM workspaces WHERE pid=? ORDER BY saved DESC",(pid or 0,)).fetchall()
+            saved = g.db.execute("SELECT token,title,saved FROM workspaces WHERE pid=%s ORDER BY saved DESC",(pid or 0,)).fetchall()
             token = request.args.get("workspace")
             if token:
-                draft = g.db.execute("SELECT * FROM workspaces WHERE token=? AND pid=?", (token,pid or 0)).fetchone()
+                draft = g.db.execute("SELECT * FROM workspaces WHERE token=%s AND pid=%s", (token,pid or 0)).fetchone()
                 if not draft:
                     abort(404)
             elif request.args.get("recover") and autosaved:
                 draft = autosaved
             elif request.args.get("rev"):
-                draft = g.db.execute("SELECT * FROM revisions WHERE post_id=? AND id=?",
+                draft = g.db.execute("SELECT * FROM revisions WHERE post_id=%s AND id=%s",
                                      (pid,request.args["rev"])).fetchone() or post
             choice = draft["cover"] if draft else request.args.get("cover","forest")
             if not choice or not assets.exists(choice):
@@ -403,13 +355,15 @@ def register_editor(app, find_post):
             return render_template("write.html",choice=choice,post=post, draft=draft, history=history, autosaved=autosaved,saved=saved,
                                    workspace=token or secrets.token_hex(16),**publishing.options(pid,token))
         f = request.form
+        if post and f.get("base") and f["base"] != post["updated_at"]:
+            abort(409)
         if f.get("action") == "delete" and post:
             with g.db:
-                g.db.execute("BEGIN IMMEDIATE")
-                if f.get("base") and not community.one("SELECT 1 FROM posts WHERE id=? AND updated_at=?",pid,f["base"]):
+                g.db.lock()
+                if f.get("base") and not community.one("SELECT 1 FROM posts WHERE id=%s AND updated_at=%s",pid,f["base"]):
                     abort(409)
-                g.db.execute("UPDATE publishing SET due=NULL WHERE post_id=?",(pid,))
-                g.db.execute("UPDATE posts SET published=0,trashed=?,updated_at=? WHERE id=?", (now(),now(),pid))
+                g.db.execute("UPDATE publishing SET due=NULL WHERE post_id=%s",(pid,))
+                g.db.execute("UPDATE posts SET published=false,trashed=%s,updated_at=%s WHERE id=%s", (now(),now(),pid))
             return redirect(url_for("studio"))
         if f.get("action","draft") not in {"draft","schedule","publish"}:
             abort(400)
@@ -422,7 +376,7 @@ def register_editor(app, find_post):
             return "请先转为草稿，再安排定时发布。",409
         fields = (f["title"].strip(), f["category"].strip() or "随笔",
                   f["summary"].strip() or f["body"].strip()[:64], f["body"].strip(),
-                  int(f.get("action") == "publish"), f["cover"])
+                  bool(f.get("action") == "publish"), f["cover"])
         if (not fields[0] or not fields[3] or len(fields[0])>120 or len(fields[1])>18
                 or len(fields[2])>150):
             abort(400)
@@ -430,23 +384,23 @@ def register_editor(app, find_post):
         with g.db:
             assets.lock_cover(fields[5])
             if pid and f.get("base") and not g.db.execute(
-                    "SELECT 1 FROM posts WHERE id=? AND updated_at=?", (pid,f["base"])).fetchone():
+                    "SELECT 1 FROM posts WHERE id=%s AND updated_at=%s", (pid,f["base"])).fetchone():
                 return "文章已在其他窗口更新，为避免覆盖，请返回复制修改内容后刷新。",409
             if f.get("workspace"):
-                g.db.execute("DELETE FROM workspaces WHERE token=? AND pid=?",(f["workspace"],pid or 0))
+                g.db.execute("DELETE FROM workspaces WHERE token=%s AND pid=%s",(f["workspace"],pid or 0))
             else:
-                g.db.execute("DELETE FROM autosaves WHERE slot=?", (pid or 0,))
+                g.db.execute("DELETE FROM autosaves WHERE slot=%s", (pid or 0,))
             if post:
                 g.db.execute("""INSERT INTO revisions(post_id,title,category,summary,body,cover,saved)
-                    SELECT id,title,category,summary,body,cover,updated_at FROM posts WHERE id=?""", (pid,))
-                g.db.execute("""UPDATE posts SET title=?,category=?,summary=?,body=?,
-                    published=?,cover=?,updated_at=?,published_at=coalesce(published_at,?)
-                    WHERE id=?""", (*fields, stamp, stamp if fields[4] else None, pid))
+                    SELECT id,title,category,summary,body,cover,updated_at FROM posts WHERE id=%s""", (pid,))
+                g.db.execute("""UPDATE posts SET title=%s,category=%s,summary=%s,body=%s,
+                    published=%s,cover=%s,updated_at=%s,published_at=coalesce(published_at,%s)
+                    WHERE id=%s""", (*fields, stamp, stamp if fields[4] else None, pid))
             else:
                 pid = g.db.execute("""INSERT INTO posts
                     (title,category,summary,body,published,cover,created,updated_at,published_at)
-                    VALUES (?,?,?,?,?,?,?,?,?) RETURNING id""", (*fields, stamp, stamp, stamp if fields[4] else None)).fetchone()[0]
-            publishing.save_options(pid,labels,int("pinned" in f),due)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", (*fields, stamp, stamp, stamp if fields[4] else None)).fetchone()[0]
+            publishing.save_options(pid,labels,bool("pinned" in f),due)
         return redirect(url_for("studio",_anchor="articles") if due else url_for("article", pid=pid))
 
     @app.post("/upload")
@@ -460,18 +414,20 @@ def register_editor(app, find_post):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["local", "public", "backup", "web", "reset"], default="local", nargs="?")
+    parser.add_argument("mode", choices=["migrate", "local", "public", "backup", "web", "reset"], default="local", nargs="%s")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int)
     args = parser.parse_args()
     if args.mode == "backup":
-        print(backup(url=database_url()))
+        print(snapshots.create())
+    elif args.mode == "migrate":
+        storage.migrate()
     elif args.mode == "reset":
         from getpass import getpass
         password = getpass("New temporary password: ")
         if len(password) < 12 or password != getpass("Confirm: "):
             parser.error("Require matching passwords of at least 12 characters")
-        db = storage.backend(DATABASE,database_url())()
+        db = storage.Connection(storage.engine())
         set_password(db, generate_password_hash(password))
         db.close()
     else:

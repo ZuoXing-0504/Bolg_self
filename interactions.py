@@ -4,12 +4,12 @@ from community import social, moderation, one, rows, review_reason
 from network import alert, member_id, now
 
 NOTE = """SELECT e.*,m.name FROM entries e JOIN members m ON m.id=e.member_id
-          WHERE e.title='' AND e.state='live' AND m.disabled=0"""
+          WHERE e.title='' AND e.state='live' AND m.disabled=false"""
 REPLY = """SELECT c.*,m.name FROM note_comments c JOIN members m ON m.id=c.member_id
            JOIN entries e ON e.id=c.entry_id JOIN members a ON a.id=e.member_id
-           WHERE e.state='live' AND m.disabled=0 AND a.disabled=0"""
-PUBLIC = {"note": NOTE+" AND e.id=?", "reply": REPLY+" AND c.state='live' AND c.id=?",
-          "comment": "SELECT * FROM visible_comments WHERE id=? AND reason<>'removed'"}
+           WHERE e.state='live' AND m.disabled=false AND a.disabled=false"""
+PUBLIC = {"note": NOTE+" AND e.id=%s", "reply": REPLY+" AND c.state='live' AND c.id=%s",
+          "comment": "SELECT * FROM visible_comments WHERE id=%s AND reason<>'removed'"}
 TABLE = {"note":"entries", "reply":"note_comments", "comment":"comments"}
 
 
@@ -30,13 +30,13 @@ def review(body):
 
 @social.get("/people/<int:uid>/<group>")
 def connections(uid,group):
-    person = one("SELECT name FROM members WHERE id=? AND disabled=0",uid)
+    person = one("SELECT name FROM members WHERE id=%s AND disabled=false",uid)
     if not person or group not in {"followers","following"}:
         abort(404)
     source,target = ("author","follower") if group=="followers" else ("follower","author")
     page = page_number()
     items = rows(f"""SELECT m.id,m.name FROM follows f JOIN members m ON m.id=f.{target}
-        WHERE f.{source}=? AND m.disabled=0 ORDER BY m.id DESC LIMIT 21 OFFSET ?""",uid,(page-1)*20)
+        WHERE f.{source}=%s AND m.disabled=false ORDER BY m.id DESC LIMIT 21 OFFSET %s""",uid,(page-1)*20)
     return render_template("connections.html",person=person,uid=uid,group=group,
                            items=items[:20],more=len(items)>20,page=page)
 
@@ -50,8 +50,8 @@ def manage(kind,key):
     table = TABLE[kind]
     dest = "/me#mine"
     with g.db:
-        g.db.execute("BEGIN IMMEDIATE")
-        item = one(f"SELECT * FROM {table} WHERE id=? AND member_id=?",key,uid)
+        g.db.lock()
+        item = one(f"SELECT * FROM {table} WHERE id=%s AND member_id=%s",key,uid)
         if not item:
             abort(404)
         if kind=="note":
@@ -61,29 +61,29 @@ def manage(kind,key):
         if kind=="reply":
             dest = f"/notes/{item['entry_id']}"
         if action=="delete":
-            if kind=="comment" and one("SELECT 1 FROM comments WHERE root_id=?",key):
+            if kind=="comment" and one("SELECT 1 FROM comments WHERE root_id=%s",key):
                 g.db.execute("""UPDATE comments SET content='[已删除]',author='匿名',member_id=NULL,
-                                reason='removed' WHERE id=?""",(key,))
-                g.db.execute("DELETE FROM inbox WHERE comment_id=?",(key,))
-                g.db.execute("DELETE FROM reactions WHERE comment_id=?",(key,))
+                                reason='removed' WHERE id=%s""",(key,))
+                g.db.execute("DELETE FROM inbox WHERE comment_id=%s",(key,))
+                g.db.execute("DELETE FROM reactions WHERE comment_id=%s",(key,))
             else:
-                g.db.execute(f"DELETE FROM {table} WHERE id=?",(key,))
+                g.db.execute(f"DELETE FROM {table} WHERE id=%s",(key,))
         elif item["state"]=="hidden":
             abort(409)
         elif kind=="note":
             if not item["title"] or item["state"]!="pending":
                 abort(409)
-            g.db.execute("UPDATE entries SET title=?,content=?,stamp=? WHERE id=?",
+            g.db.execute("UPDATE entries SET title=%s,content=%s,stamp=%s WHERE id=%s",
                          (field("title",120),field("content",50000),now(),key))
         else:
             body = field("content",1000)
             reason = review(g.member["name"]+" "+body)
             state = "pending" if reason else "live"
             if kind=="comment":
-                g.db.execute("UPDATE comments SET content=?,state=?,reason=? WHERE id=?",
+                g.db.execute("UPDATE comments SET content=%s,state=%s,reason=%s WHERE id=%s",
                              (body,state,reason,key))
             else:
-                g.db.execute("UPDATE note_comments SET content=?,state=? WHERE id=?",(body,state,key))
+                g.db.execute("UPDATE note_comments SET content=%s,state=%s WHERE id=%s",(body,state,key))
             if reason:
                 flash("修改已进入审核队列。")
     return redirect(dest)
@@ -95,19 +95,19 @@ def note(eid):
     if request.method=="POST":
         member_id()
         with g.db:
-            g.db.execute("BEGIN IMMEDIATE")
+            g.db.lock()
             entry = one(PUBLIC["note"],eid)
             if not entry:
                 abort(404)
             action = request.form.get("action")
             if action=="like":
-                g.db.execute("INSERT INTO note_likes VALUES(?,?) ON CONFLICT DO NOTHING",(eid,uid))
+                g.db.execute("INSERT INTO note_likes VALUES(%s,%s) ON CONFLICT DO NOTHING",(eid,uid))
             elif action=="unlike":
-                g.db.execute("DELETE FROM note_likes WHERE entry_id=? AND member_id=?",(eid,uid))
+                g.db.execute("DELETE FROM note_likes WHERE entry_id=%s AND member_id=%s",(eid,uid))
             elif action=="reply":
                 body = field("content",1000)
                 pending = review(g.member["name"]+" "+body)
-                g.db.execute("INSERT INTO note_comments(entry_id,member_id,content,stamp,state) VALUES(?,?,?,?,?)",
+                g.db.execute("INSERT INTO note_comments(entry_id,member_id,content,stamp,state) VALUES(%s,%s,%s,%s,%s)",
                              (eid,uid,body,now(),"pending" if pending else "live"))
                 if pending:
                     flash("评论已进入审核队列。")
@@ -120,11 +120,11 @@ def note(eid):
     if not entry:
         abort(404)
     page = page_number()
-    items = rows(REPLY+""" AND c.entry_id=? AND (c.state='live' OR (c.state='pending' AND c.member_id=?))
-                 ORDER BY c.id DESC LIMIT 21 OFFSET ?""",eid,uid,(page-1)*20)
+    items = rows(REPLY+""" AND c.entry_id=%s AND (c.state='live' OR (c.state='pending' AND c.member_id=%s))
+                 ORDER BY c.id DESC LIMIT 21 OFFSET %s""",eid,uid,(page-1)*20)
     return render_template("note.html",e=entry,items=items[:20],page=page,more=len(items)>20,
-                           likes=one("SELECT count(*) FROM note_likes WHERE entry_id=?",eid)[0],
-                           liked=one("SELECT 1 FROM note_likes WHERE entry_id=? AND member_id=?",eid,uid))
+                           likes=one("SELECT count(*) FROM note_likes WHERE entry_id=%s",eid)[0],
+                           liked=one("SELECT 1 FROM note_likes WHERE entry_id=%s AND member_id=%s",eid,uid))
 
 
 @social.route("/report/<kind>/<int:key>",methods=["GET","POST"])
@@ -139,7 +139,7 @@ def report(kind,key):
         return render_template("report.html",item=item)
     with g.db:
         g.db.execute("""INSERT INTO reports(kind,target,reporter,reason,stamp,state)
-            VALUES(?,?,?,?,?,'pending') ON CONFLICT DO NOTHING""",(kind,key,uid,field("reason",300),now()))
+            VALUES(%s,%s,%s,%s,%s,'pending') ON CONFLICT DO NOTHING""",(kind,key,uid,field("reason",300),now()))
     flash("已收到举报，重复举报只记录一次。")
     return redirect("/me")
 
@@ -152,19 +152,19 @@ def reports():
         action = request.form.get("action")
         key = request.form.get("id",type=int)
         with g.db:
-            g.db.execute("BEGIN IMMEDIATE")
+            g.db.lock()
             if action in {"live","hidden"}:
-                if not g.db.execute("UPDATE note_comments SET state=? WHERE id=? AND state='pending'",
+                if not g.db.execute("UPDATE note_comments SET state=%s WHERE id=%s AND state='pending'",
                                     (action,key)).rowcount:
                     abort(409)
             elif action in {"hide","dismiss"}:
-                record = one("SELECT * FROM reports WHERE id=? AND state='pending'",key)
+                record = one("SELECT * FROM reports WHERE id=%s AND state='pending'",key)
                 if not record:
                     abort(409)
                 kind,target = record["kind"],record["target"]
                 if action=="hide" and one(PUBLIC[kind],target):
-                    g.db.execute(f"UPDATE {TABLE[kind]} SET state='hidden' WHERE id=?",(target,))
-                g.db.execute("UPDATE reports SET state=? WHERE kind=? AND target=? AND state='pending'",
+                    g.db.execute(f"UPDATE {TABLE[kind]} SET state='hidden' WHERE id=%s",(target,))
+                g.db.execute("UPDATE reports SET state=%s WHERE kind=%s AND target=%s AND state='pending'",
                              (action,kind,target))
             else:
                 abort(400)

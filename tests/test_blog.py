@@ -6,14 +6,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import blog
+import storage
+from tests.base import DatabaseTest
 
 
-class BlogTests(unittest.TestCase):
+class BlogTests(DatabaseTest):
     def test_flow(self):
         with tempfile.TemporaryDirectory() as d, patch.object(blog, "ROOT", Path(d)):
-            path = Path(d) / "test.db"
-            client = blog.create_app(path, editor=True).test_client()
-            reader = blog.create_app(path).test_client()
+            path = Path(d)
+            client = self.app_for(path, editor=True).test_client()
+            reader = self.app_for(path).test_client()
             self.assertEqual(reader.get("/studio").status_code, 404)
             self.assertEqual(client.post("/write").status_code, 403)
             token = re.search('name="csrf" value="(.*?)"', client.get("/write").text)[1]
@@ -33,18 +35,20 @@ class BlogTests(unittest.TestCase):
             self.assertIn("冬日",reader.get("/?q=冬日").text)
             self.assertNotIn("<script>alert",reader.get(url).text)
             self.assertEqual(reader.get(image).status_code,200)
-            copy = blog.backup(path)
+            import snapshots
+            copy = Path(d)/"backup.dump"
+            snapshots.dump(copy)
             client.post(edit, data=dict(csrf=token, action="delete"))
             self.assertEqual(reader.get(url).status_code,404)
-            restored = blog.create_app(copy).test_client()
+            restored = self.app_for(path,url=self.restore_copy(copy).pool.url).test_client()
             self.assertIn("冬日",restored.get(url).text)
             self.assertEqual(restored.get(image).data,raw)
 
     def test_admin(self):
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "web.sqlite3"
-            app = blog.create_app(path, web=True)
-            db = blog.connect(path)
+            path = Path(d)
+            app = self.app_for(path, web=True)
+            db = storage.Connection(self.pool)
             first, second = "first-test-pass", "replacement-test-credential"
             blog.set_password(db, blog.generate_password_hash(first))
             db.close()
@@ -65,12 +69,12 @@ class BlogTests(unittest.TestCase):
             self.assertEqual(guest.get(url).status_code,404)
             self.assertIn('仅管理员',client.get(url).text)
             response = client.post('/admin/backup',data=dict(csrf=csrf))
-            copy = Path(d) / 'download.sqlite3'
+            copy = Path(d) / 'download.dump'
             copy.write_bytes(response.data)
             response.close()
-            db = blog.connect(copy)
+            db = self.restore_copy(copy)
             self.assertFalse(db.execute('select * from admin').fetchall())
-            self.assertEqual(db.execute('pragma integrity_check').fetchone()[0],'ok')
+
             db.close()
             client.post('/admin/logout',data=dict(csrf=csrf))
             self.assertEqual(client.get(url).status_code,404)

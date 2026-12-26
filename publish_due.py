@@ -1,17 +1,15 @@
-"""Run once a minute via folio-publish.timer."""
 import blog
-import publishing
 import storage
+import publishing
 
 
-if __name__=="__main__":
-    url = blog.database_url()
-    if not url and not blog.DATABASE.is_file():
-        raise FileNotFoundError(blog.DATABASE)
-    db = storage.backend(blog.DATABASE,url)()
+def run(pool):
+    db = storage.Connection(pool)
     try:
-        print("Published", publishing.release_due(db,blog.now()))
+        return publishing.release_due(db,blog.now())
     finally:
         db.close()
-        if url:
-            db.pool.dispose()
+
+
+if __name__ == "__main__":
+    print("Published",run(storage.engine()))

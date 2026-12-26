@@ -19,12 +19,12 @@ def split_tags(text):
 
 
 def labels_for(pid):
-    return [r[0] for r in rows("SELECT label FROM tags WHERE post_id=? ORDER BY label",pid)]
+    return [r[0] for r in rows("SELECT label FROM tags WHERE post_id=%s ORDER BY label",pid)]
 
 
 def options(pid,token):
-    saved = one("SELECT * FROM workspace_options WHERE token=?",token) if token else None
-    meta = one("SELECT * FROM publishing WHERE post_id=?",pid)
+    saved = one("SELECT * FROM workspace_options WHERE token=%s",token) if token else None
+    meta = one("SELECT * FROM publishing WHERE post_id=%s",pid)
     return dict(labels=saved["labels"] if saved else " ".join(labels_for(pid)),
                 pinned=saved["pinned"] if saved else meta and meta["pinned"],
                 due=saved["due"] if saved else (meta["due"][:16] if meta and meta["due"] else ""),
@@ -32,11 +32,11 @@ def options(pid,token):
 
 
 def save_options(pid,labels,pinned,due):
-    g.db.execute("""INSERT INTO publishing(post_id,pinned,due) VALUES(?,?,?)
+    g.db.execute("""INSERT INTO publishing(post_id,pinned,due) VALUES(%s,%s,%s)
         ON CONFLICT(post_id) DO UPDATE SET pinned=excluded.pinned,due=excluded.due""",(pid,pinned,due))
-    g.db.execute("DELETE FROM tags WHERE post_id=?",(pid,))
+    g.db.execute("DELETE FROM tags WHERE post_id=%s",(pid,))
     for label in labels:
-        g.db.execute("INSERT INTO tags VALUES(?,?)",(pid,label))
+        g.db.execute("INSERT INTO tags VALUES(%s,%s)",(pid,label))
 
 
 def scheduled_time(value):
@@ -48,13 +48,13 @@ def scheduled_time(value):
 
 def release_due(db,stamp):
     with db:
-        db.execute("BEGIN IMMEDIATE")
+        db.lock()
         jobs = db.execute("""SELECT post_id,due FROM publishing JOIN posts ON posts.id=post_id
-            WHERE due<=? AND published=0 AND trashed IS NULL ORDER BY due,post_id""",(stamp,)).fetchall()
+            WHERE due<=%s AND published=false AND trashed IS NULL ORDER BY due,post_id""",(stamp,)).fetchall()
         for pid,due in jobs:
-            db.execute("UPDATE posts SET published=1,published_at=?,updated_at=? WHERE id=?",(due,stamp,pid))
-            db.execute("UPDATE publishing SET due=NULL WHERE post_id=?",(pid,))
-            db.execute("INSERT INTO activity(stamp,operation,path) VALUES(?,?,?)",
+            db.execute("UPDATE posts SET published=true,published_at=%s,updated_at=%s WHERE id=%s",(due,stamp,pid))
+            db.execute("UPDATE publishing SET due=NULL WHERE post_id=%s",(pid,))
+            db.execute("INSERT INTO activity(stamp,operation,path) VALUES(%s,%s,%s)",
                        (stamp,"定时发布",f"/post/{pid}"))
         return len(jobs)
 
@@ -109,13 +109,13 @@ def register(app,find_post):
             return redirect("/studio")
         stamp = datetime.now(ZONE).isoformat()
         with g.db:
-            g.db.execute("BEGIN IMMEDIATE")
+            g.db.lock()
             if not assets.exists(fields[-1]):
                 fields = (*fields[:-1],"forest")
                 flash("原封面不在本站素材库中，已改用松林。")
             pid = g.db.execute("""INSERT INTO posts(title,category,summary,body,cover,created,updated_at,published)
-                VALUES(?,?,?,?,?,?,?,0) RETURNING id""",(*fields,stamp,stamp)).fetchone()[0]
-            save_options(pid,labels,0,None)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,false) RETURNING id""",(*fields,stamp,stamp)).fetchone()[0]
+            save_options(pid,labels,False,None)
         flash("已导入为新草稿，请检查图片链接后发布。")
         return redirect(f"/write/{pid}")
 
@@ -126,8 +126,8 @@ def register(app,find_post):
         if not source or not 1<=len(target)<=18:
             abort(400)
         with g.db:
-            g.db.execute("BEGIN IMMEDIATE")
-            result = g.db.execute("""UPDATE posts SET category=?,updated_at=?
-                WHERE category=? AND trashed IS NULL""",(target,datetime.now(ZONE).isoformat(),source))
+            g.db.lock()
+            result = g.db.execute("""UPDATE posts SET category=%s,updated_at=%s
+                WHERE category=%s AND trashed IS NULL""",(target,datetime.now(ZONE).isoformat(),source))
         flash(f"已更新 {result.rowcount} 篇文章的分类。")
         return redirect("/studio#articles")

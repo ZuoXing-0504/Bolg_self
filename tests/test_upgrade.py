@@ -2,27 +2,29 @@ import tempfile
 import unittest
 from pathlib import Path
 import blog
+import storage
+from tests.base import DatabaseTest
 
 
-class Upgrades(unittest.TestCase):
-    def setUp(self):
+class Upgrades(DatabaseTest):
+    def setup_case(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name)/"blog.sqlite3"
-        self.app = blog.create_app(self.path,editor=True)
+        self.path = Path(tmp.name)
+        self.app = self.app_for(self.path,editor=True)
         self.app.testing = True
         self.client = self.app.test_client()
         self.client.get("/studio")
         with self.client.session_transaction() as s:
             self.csrf = s["csrf"]
-        self.db = blog.connect(self.path)
+        self.db = storage.Connection(self.pool)
         self.addCleanup(self.db.close)
 
     def post(self,url,**data):
         return self.client.post(url,data=dict(csrf=self.csrf,**data))
 
     def test_dates_key_and_replies(self):
-        self.assertEqual(blog.create_app(self.path).secret_key,self.app.secret_key)
+        self.assertEqual(self.app_for(self.path).secret_key,self.app.secret_key)
         old = self.db.execute("SELECT published_at FROM posts WHERE id=1").fetchone()[0]
         for action in ("draft","publish"):
             self.post("/write/1",action=action,title="title",category="a",cover="lake",body="a",summary="b")
@@ -48,12 +50,12 @@ class Upgrades(unittest.TestCase):
 
 
     def test_panel(self):
-        guest = blog.create_app(self.path,web=True).test_client()
+        guest = self.app_for(self.path,web=True).test_client()
         guest.get("/")
         self.assertIn("今日浏览",self.client.get("/studio").text)
         self.assertEqual(self.db.execute("SELECT hits FROM visits").fetchone()[0],1)
         with self.db:
-            self.db.execute("INSERT INTO images VALUES('abc','image/png',?)",(b'blob',))
+            self.db.execute("INSERT INTO images VALUES('abc','image/png',%s)",(b'blob',))
             self.db.execute("UPDATE site SET bio='/media/abc'")
         self.assertIn("已引用",self.client.get("/studio/files").text)
         self.assertEqual(self.post("/studio/files/abc/remove").status_code,409)
@@ -64,7 +66,7 @@ class Upgrades(unittest.TestCase):
     def test_robots_and_public_sitemap(self):
         from urllib.robotparser import RobotFileParser
         from xml.etree import ElementTree
-        reader = blog.create_app(self.path, web=True).test_client()
+        reader = self.app_for(self.path, web=True).test_client()
         origin = "https://blog.example.org"
         response = reader.get("/robots.txt", base_url=origin)
         self.assertEqual(response.status_code, 200)
@@ -83,7 +85,7 @@ class Upgrades(unittest.TestCase):
     def test_feeds_and_reader(self):
         from xml.etree import ElementTree
         self.post("/write/1",action="draft",title="Private",category="a",cover="lake",body="a",summary="b")
-        reader = blog.create_app(self.path,web=True).test_client()
+        reader = self.app_for(self.path,web=True).test_client()
         for link in ["/sitemap.xml","/feed.xml"]:
             data = reader.get(link)
             ElementTree.fromstring(data.data)
@@ -106,7 +108,7 @@ class Upgrades(unittest.TestCase):
     def test_cover_library(self):
         from io import BytesIO
         from PIL import Image
-        guest = blog.create_app(self.path,web=True).test_client()
+        guest = self.app_for(self.path,web=True).test_client()
         self.assertEqual(guest.get("/studio/files?pick=1").status_code,302)
         self.assertEqual(guest.post("/upload").status_code,403)
         self.assertEqual(self.post("/upload",purpose="cover",image=(BytesIO(b"bad"),"bad.jpg")).status_code,400)

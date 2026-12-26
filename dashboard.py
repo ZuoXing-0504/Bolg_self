@@ -3,12 +3,7 @@ from datetime import date, timedelta
 from flask import Blueprint, abort, g, request, flash, redirect, render_template
 
 panel = Blueprint("panel", __name__)
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY, hits INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS activity(
-    id INTEGER PRIMARY KEY AUTOINCREMENT, stamp TEXT NOT NULL, operation TEXT NOT NULL,
-    path TEXT NOT NULL);
-"""
+
 EVENTS = {
     "moderation.reports":"处理举报和动态评论", "import_markdown":"导入草稿", "rename_category":"批量修改分类",
     "moderation.entries_admin": "审核社区内容", "write": "保存文章", "studio": "修改站点", "restore": "恢复文章",
@@ -23,10 +18,10 @@ def record(response,stamp):
         return
     if request.method=="GET" and request.endpoint in {"home","article","about","archive","social.guestbook"} and not g.editor:
         with g.db:
-            g.db.execute("""INSERT INTO visits VALUES(?,1)
+            g.db.execute("""INSERT INTO visits VALUES(%s,1)
                 ON CONFLICT(day) DO UPDATE SET hits=visits.hits+1""",(stamp[:10],))
             if request.endpoint=="article":
-                g.db.execute("""INSERT INTO post_views VALUES(?,1)
+                g.db.execute("""INSERT INTO post_views VALUES(%s,1)
                     ON CONFLICT(post_id) DO UPDATE SET hits=post_views.hits+1""",(request.view_args["pid"],))
     elif request.method=="POST" and request.endpoint in EVENTS:
         if response.status_code == 200 and request.endpoint not in {"upload","download_backup"}:
@@ -35,7 +30,7 @@ def record(response,stamp):
         if request.endpoint=="write" and request.form.get("action")=="delete":
             label = "文章移入回收站"
         with g.db:
-            g.db.execute("INSERT INTO activity(stamp,operation,path) VALUES(?,?,?)",
+            g.db.execute("INSERT INTO activity(stamp,operation,path) VALUES(%s,%s,%s)",
                          (stamp,label,request.path))
 
 
@@ -44,7 +39,7 @@ def stats(today):
     days = [str(date.fromisoformat(today)-timedelta(days=i)) for i in reversed(range(14))]
     series = [(day,hits.get(day,0)) for day in days]
     metrics = [("今日浏览",series[-1][1])]
-    for title,source in [("已发布","posts WHERE published=1"),("注册用户","members"),("公开评论","visible_comments")]:
+    for title,source in [("已发布","posts WHERE published=true"),("注册用户","members"),("公开评论","visible_comments")]:
         metrics.append((title,g.db.execute("SELECT count(*) FROM "+source).fetchone()[0]))
     return dict(metrics=metrics,series=series,peak=max(1,max(v for _,v in series)))
 
@@ -55,11 +50,11 @@ def logs():
     return render_template("logs.html",items=items)
 
 
-REFERENCED = """EXISTS(SELECT 1 FROM posts WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM revisions WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM autosaves WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM workspaces WHERE cover='/media/'||images.key OR instr(body,'/media/'||images.key)>0)
-    OR EXISTS(SELECT 1 FROM site WHERE instr(bio,'/media/'||images.key)>0)"""
+REFERENCED = """EXISTS(SELECT 1 FROM posts WHERE cover='/media/'||images.key OR strpos(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM revisions WHERE cover='/media/'||images.key OR strpos(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM autosaves WHERE cover='/media/'||images.key OR strpos(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM workspaces WHERE cover='/media/'||images.key OR strpos(body,'/media/'||images.key)>0)
+    OR EXISTS(SELECT 1 FROM site WHERE strpos(bio,'/media/'||images.key)>0)"""
 
 
 @panel.get("/studio/files")
@@ -69,8 +64,8 @@ def files():
     items = g.db.execute(f"""SELECT images.key,mime,length(content) AS size,
         coalesce(filename,images.key) AS name,width,height,({REFERENCED}) AS used
         FROM images LEFT JOIN image_info ON images.key=image_key
-        WHERE instr(lower(coalesce(filename,images.key)),lower(?))>0
-        ORDER BY coalesce(added,'') DESC,images.key LIMIT 25 OFFSET ?""",(q,(page-1)*24)).fetchall()
+        WHERE strpos(lower(coalesce(filename,images.key)),lower(%s))>0
+        ORDER BY added DESC NULLS LAST,images.key LIMIT 25 OFFSET %s""",(q,(page-1)*24)).fetchall()
     if request.args.get("pick")=="1":
         return {"items":[{"url":"/media/"+r["key"],"name":r["name"]} for r in items[:24]],
                 "more":len(items)>24}
@@ -80,8 +75,8 @@ def files():
 @panel.post("/studio/files/<key>/remove")
 def remove(key):
     with g.db:
-        g.db.execute("BEGIN IMMEDIATE")
-        result = g.db.execute(f"DELETE FROM images WHERE key=? AND NOT ({REFERENCED})",(key,))
+        g.db.lock()
+        result = g.db.execute(f"DELETE FROM images WHERE key=%s AND NOT ({REFERENCED})",(key,))
         if not result.rowcount:
             abort(409)
     flash("已删除未引用图片。")

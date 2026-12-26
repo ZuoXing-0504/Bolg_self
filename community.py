@@ -12,50 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 social = Blueprint("social", __name__)
 moderation = Blueprint("moderation", __name__)
 PAGE = 12
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS members(
-    id INTEGER PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL,
-    password TEXT NOT NULL, version TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS profiles(
-    member_id INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
-    bio TEXT NOT NULL, avatar BLOB);
-CREATE TABLE IF NOT EXISTS favorites(
-    member_id INTEGER REFERENCES members(id) ON DELETE CASCADE,
-    post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE, PRIMARY KEY(member_id,post_id));
-CREATE TABLE IF NOT EXISTS comments(
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
-    root_id INTEGER REFERENCES comments(id) ON DELETE CASCADE,
-    reply_to_id INTEGER REFERENCES comments(id) ON DELETE SET NULL,
-    member_id INTEGER REFERENCES members(id), author TEXT NOT NULL,
-    blogger INTEGER NOT NULL, content TEXT NOT NULL, created TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('live','pending','hidden')),
-    reason TEXT NOT NULL DEFAULT '');
-CREATE INDEX IF NOT EXISTS comments_topic ON comments(post_id,root_id,state,id);
-CREATE INDEX IF NOT EXISTS comments_member ON comments(member_id,id);
-CREATE INDEX IF NOT EXISTS comments_status ON comments(state,id);
-CREATE TABLE IF NOT EXISTS reactions(
-    comment_id INTEGER REFERENCES comments(id) ON DELETE CASCADE,
-    actor TEXT NOT NULL, PRIMARY KEY(comment_id,actor));
-CREATE TABLE IF NOT EXISTS inbox(
-    comment_id INTEGER PRIMARY KEY REFERENCES comments(id) ON DELETE CASCADE,
-    recipient TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
-CREATE INDEX IF NOT EXISTS inbox_owner ON inbox(recipient,seen);
-CREATE TABLE IF NOT EXISTS discussion_settings(
-    id INTEGER PRIMARY KEY, guests INTEGER NOT NULL, review_all INTEGER NOT NULL,
-    keywords TEXT NOT NULL);
-INSERT OR IGNORE INTO discussion_settings VALUES(1,1,0,'代开发票
-加微信
-刷单
-博彩
-返利');
-CREATE VIEW IF NOT EXISTS visible_comments AS
-    SELECT c.* FROM comments c
-    LEFT JOIN posts p ON c.post_id=p.id
-    LEFT JOIN comments r ON c.root_id=r.id
-    WHERE c.state='live' AND (c.post_id IS NULL OR p.published=1)
-    AND (c.root_id IS NULL OR r.state='live');
-"""
+
 
 
 def one(sql, *args):
@@ -73,7 +30,7 @@ def load_identity():
     if g.editor:
         g.actor = "admin"
     elif session.get("member"):
-        g.member = one("SELECT id,name FROM members WHERE id=? AND version=? AND disabled=0",
+        g.member = one("SELECT id,name FROM members WHERE id=%s AND version=%s AND disabled=false",
                        session["member"], session.get("member_version"))
         if g.member:
             g.actor = f"m{g.member['id']}"
@@ -83,9 +40,9 @@ def load_identity():
                 abort(403)
     if g.actor:
         g.unread = one("""SELECT count(*) FROM inbox n JOIN visible_comments v
-            ON v.id=n.comment_id WHERE n.recipient=? AND n.seen=0""", g.actor)[0]
+            ON v.id=n.comment_id WHERE n.recipient=%s AND n.seen=false""", g.actor)[0]
         if g.member:
-            g.unread += one("SELECT count(*) FROM alerts WHERE member_id=? AND seen=0",g.member["id"])[0]
+            g.unread += one("SELECT count(*) FROM alerts WHERE member_id=%s AND seen=false",g.member["id"])[0]
 
 
 def identity():
@@ -132,8 +89,8 @@ def signin():
         elif signup:
             error = mail_signup.register(address, name, password, request.form.get("code","").strip())
         if not error:
-            member = (one("SELECT * FROM members WHERE email=?", address) if address
-                      else one("SELECT * FROM members WHERE lower(name)=lower(?) AND email IS NULL", name))
+            member = (one("SELECT * FROM members WHERE email=%s", address) if address
+                      else one("SELECT * FROM members WHERE lower(name)=lower(%s) AND email IS NULL", name))
             if member and (signup or check_password_hash(member["password"], password)):
                 if member["disabled"]:
                     return render_template("member_login.html", signup=False, name=raw,
@@ -155,7 +112,7 @@ def signin():
 def signout():
     if g.member:
         with g.db:
-            g.db.execute("UPDATE members SET version=? WHERE id=?",
+            g.db.execute("UPDATE members SET version=%s WHERE id=%s",
                          (secrets.token_hex(16), g.member["id"]))
         session.clear()
     return redirect("/")
@@ -169,12 +126,12 @@ def password():
     old = request.form["current"]
     if not 10 <= len(new) <= 128 or new == old or not new.strip() or new != request.form["repeat"]:
         flash("请确认新密码一致、至少 10 位，且与旧密码不同。")
-    elif not check_password_hash(one("SELECT password FROM members WHERE id=?",
+    elif not check_password_hash(one("SELECT password FROM members WHERE id=%s",
                                      g.member["id"])[0], old):
         flash("当前密码不正确。")
     else:
         with g.db:
-            g.db.execute("UPDATE members SET password=?,version=? WHERE id=?",
+            g.db.execute("UPDATE members SET password=%s,version=%s WHERE id=%s",
                          (generate_password_hash(new), secrets.token_hex(16), g.member["id"]))
         session.clear()
         flash("密码已修改，请重新登录。")
@@ -195,19 +152,19 @@ def profile():
         SELECT v.id,'reply' AS kind,n.seen,v.created AS stamp,v.author AS sender,
                p.title,v.content AS message,'' AS link FROM inbox n
         JOIN visible_comments v ON v.id=n.comment_id LEFT JOIN posts p ON v.post_id=p.id
-        WHERE recipient=?
+        WHERE recipient=%s
         UNION ALL
-        SELECT id,'alert',seen,stamp,'',NULL,message,link FROM alerts WHERE member_id=?
-        ) AS messages WHERE (?='all' OR kind=?) ORDER BY stamp DESC,id DESC,kind LIMIT 21 OFFSET ?""",
+        SELECT id,'alert',seen,stamp,'',NULL,message,link FROM alerts WHERE member_id=%s
+        ) AS messages WHERE (%s='all' OR kind=%s) ORDER BY stamp DESC,id DESC,kind LIMIT 21 OFFSET %s""",
         g.actor,g.member["id"] if g.member else 0,kind,kind,(page-1)*20)
     mine = rows("""SELECT c.*,p.title,v.id AS visible FROM comments c
         LEFT JOIN posts p ON c.post_id=p.id LEFT JOIN visible_comments v ON c.id=v.id
-        WHERE (c.post_id IS NULL OR p.published=1)
-        AND (c.member_id=? OR (c.blogger=1 AND ?=1)) ORDER BY c.id DESC LIMIT 21 OFFSET ?""",
+        WHERE (c.post_id IS NULL OR p.published=true)
+        AND (c.member_id=%s OR (c.blogger=true AND %s=1)) ORDER BY c.id DESC LIMIT 21 OFFSET %s""",
                 g.member["id"] if g.member else None, int(g.editor),(mine_page-1)*20)
-    profile = one("SELECT bio FROM profiles WHERE member_id=?",g.member["id"]) if g.member else None
+    profile = one("SELECT bio FROM profiles WHERE member_id=%s",g.member["id"]) if g.member else None
     favorites = rows("""SELECT p.id,p.title FROM posts p JOIN favorites f ON p.id=f.post_id
-        WHERE f.member_id=? AND p.published=1 ORDER BY p.id DESC""",g.member["id"]) if g.member else []
+        WHERE f.member_id=%s AND p.published=true ORDER BY p.id DESC""",g.member["id"]) if g.member else []
     return render_template("profile.html", mine=mine[:20],more_mine=len(mine)>20,mine_page=mine_page,
                            messages=messages[:20], more=len(messages)>20,page=page,kind=kind,
                            profile=profile,favorites=favorites)
@@ -223,9 +180,9 @@ def mark_read():
             if not number.isdecimal() or len(number)>15:
                 abort(400)
             if kind=="reply":
-                g.db.execute("UPDATE inbox SET seen=1 WHERE recipient=? AND comment_id=?", (g.actor,int(number)))
+                g.db.execute("UPDATE inbox SET seen=true WHERE recipient=%s AND comment_id=%s", (g.actor,int(number)))
             elif kind=="alert" and g.member:
-                g.db.execute("UPDATE alerts SET seen=1 WHERE member_id=? AND id=?",(g.member["id"],int(number)))
+                g.db.execute("UPDATE alerts SET seen=true WHERE member_id=%s AND id=%s",(g.member["id"],int(number)))
     return redirect(url_for("social.profile",page=request.form.get("page",1,type=int),
                             kind=request.form.get("kind","all"),_anchor="messages"))
 
@@ -233,20 +190,20 @@ def mark_read():
 def comment_rows(condition, args, direction, limit, offset):
     return rows(f"""SELECT c.*,t.author AS target, EXISTS(SELECT 1 FROM profiles pr WHERE pr.member_id=c.member_id AND avatar IS NOT NULL) AS has_avatar,
         (SELECT count(*) FROM reactions WHERE comment_id=c.id) AS likes,
-        EXISTS(SELECT 1 FROM reactions WHERE comment_id=c.id AND actor=?) AS liked
+        EXISTS(SELECT 1 FROM reactions WHERE comment_id=c.id AND actor=%s) AS liked
         FROM visible_comments c LEFT JOIN visible_comments t ON c.reply_to_id=t.id
-        WHERE {condition} ORDER BY c.id {direction} LIMIT ? OFFSET ?""",
+        WHERE {condition} ORDER BY c.id {direction} LIMIT %s OFFSET %s""",
         identity(), *args, limit, offset)
 
 
 def reply_batch(root, offset):
-    found = comment_rows("c.root_id=?", (root,), "ASC", 5, offset)
+    found = comment_rows("c.root_id=%s", (root,), "ASC", 5, offset)
     return dict(root=root, replies=found[:4], start=offset, more=len(found)>4)
 
 
 @social.get("/comments/<int:root>/replies")
 def replies(root):
-    if not one("SELECT 1 FROM visible_comments WHERE id=? AND root_id IS NULL", root):
+    if not one("SELECT 1 FROM visible_comments WHERE id=%s AND root_id IS NULL", root):
         abort(404)
     start = min(10000000,max(0,request.args.get("start",0,type=int)))
     allowed = g.actor or one("SELECT guests FROM discussion_settings")[0]
@@ -258,21 +215,21 @@ def discussion(pid):
     focus = request.args.get("focus", 0, type=int)
     if not 0 < focus < 2**63:
         focus = 0
-    selected = one("SELECT coalesce(root_id,id) FROM visible_comments WHERE post_id IS NOT DISTINCT FROM ? AND id=?",
+    selected = one("SELECT coalesce(root_id,id) FROM visible_comments WHERE post_id IS NOT DISTINCT FROM %s AND id=%s",
                    pid, focus) if focus else None
     if selected:
         page = 1 + one("""SELECT count(*) FROM visible_comments
-            WHERE post_id IS NOT DISTINCT FROM ? AND root_id IS NULL AND id>?""", pid, selected[0])[0] // PAGE
+            WHERE post_id IS NOT DISTINCT FROM %s AND root_id IS NULL AND id>%s""", pid, selected[0])[0] // PAGE
     total, roots = one("""SELECT count(*),count(*) FILTER(WHERE root_id IS NULL)
-        FROM visible_comments WHERE post_id IS NOT DISTINCT FROM ?""", pid)
+        FROM visible_comments WHERE post_id IS NOT DISTINCT FROM %s""", pid)
     pages = max(1, (roots + PAGE - 1) // PAGE)
     page = min(page, pages)
-    top = comment_rows("c.post_id IS NOT DISTINCT FROM ? AND c.root_id IS NULL", (pid,), "DESC", PAGE, (page-1)*PAGE)
+    top = comment_rows("c.post_id IS NOT DISTINCT FROM %s AND c.root_id IS NULL", (pid,), "DESC", PAGE, (page-1)*PAGE)
     threads = {}
     for root in top:
         start = 0
         if selected and selected[0] == root["id"]:
-            start = one("SELECT count(*) FROM visible_comments WHERE root_id=? AND id<?",
+            start = one("SELECT count(*) FROM visible_comments WHERE root_id=%s AND id<%s",
                         root["id"], focus)[0] // 4 * 4
         threads[root["id"]] = (root, reply_batch(root["id"], start))
     return dict(pid=pid or 0, total=total, threads=list(threads.values()), page=page,
@@ -287,7 +244,7 @@ def guestbook():
 
 @social.get("/comments/<int:cid>")
 def locate(cid):
-    comment = one("SELECT post_id FROM visible_comments WHERE id=?", cid)
+    comment = one("SELECT post_id FROM visible_comments WHERE id=%s", cid)
     if not comment:
         abort(404)
     base = f"/post/{comment[0]}" if comment[0] else "/guestbook"
@@ -308,12 +265,12 @@ def review_reason(text, settings):
 
 def notify(cid):
     reply = one("""SELECT r.member_id,r.blogger,c.member_id,c.blogger FROM comments c
-        JOIN comments r ON c.reply_to_id=r.id WHERE c.id=?""", cid)
+        JOIN comments r ON c.reply_to_id=r.id WHERE c.id=%s""", cid)
     if not reply:
         return
     owner, blogger, sender, by_blog = reply
     if (blogger and not by_blog) or (owner and owner != sender):
-        g.db.execute("INSERT INTO inbox(comment_id,recipient) VALUES(?,?) ON CONFLICT DO NOTHING",
+        g.db.execute("INSERT INTO inbox(comment_id,recipient) VALUES(%s,%s) ON CONFLICT DO NOTHING",
                      (cid, "admin" if blogger else f"m{owner}"))
 
 
@@ -333,8 +290,8 @@ def publish():
     if not 1 <= len(body) <= 1000:
         return problem("请输入 1 到 1000 字的内容。")
     with g.db:
-        g.db.execute("BEGIN IMMEDIATE")
-        if pid and not one("SELECT 1 FROM posts WHERE id=? AND published=1", pid):
+        g.db.lock()
+        if pid and not one("SELECT 1 FROM posts WHERE id=%s AND published=true", pid):
             abort(404)
         settings = one("SELECT * FROM discussion_settings WHERE id=1")
         if g.editor:
@@ -345,25 +302,25 @@ def publish():
             if not settings["guests"]:
                 return problem("请先登录再发表。")
             author = clean_name(request.form.get("nickname", ""))
-            if not author or one("SELECT 1 FROM members WHERE lower(name)=lower(?)", author):
+            if not author or one("SELECT 1 FROM members WHERE lower(name)=lower(%s)", author):
                 return problem("请换一个游客昵称，使用汉字、字母、数字、下划线或短横线，避开注册名和保留称谓。")
             session["nickname"] = author
         root = None
         if reply:
-            target = one("SELECT * FROM visible_comments WHERE id=? AND post_id IS NOT DISTINCT FROM ?", reply, pid)
+            target = one("SELECT * FROM visible_comments WHERE id=%s AND post_id IS NOT DISTINCT FROM %s", reply, pid)
             if not target:
                 return problem("这条评论已不可回复，请刷新后重试。")
             root = target["root_id"] or reply
         now = datetime.now(timezone(timedelta(hours=8)))
-        if one("""SELECT 1 FROM comments WHERE post_id IS NOT DISTINCT FROM ? AND author=? AND content=?
-                AND reply_to_id IS NOT DISTINCT FROM ? AND created>?""", pid, author, body, reply or None,
+        if one("""SELECT 1 FROM comments WHERE post_id IS NOT DISTINCT FROM %s AND author=%s AND content=%s
+                AND reply_to_id IS NOT DISTINCT FROM %s AND created>%s""", pid, author, body, reply or None,
                (now - timedelta(minutes=5)).isoformat(timespec="seconds")):
             return problem("这条内容已提交，请勿重复发送。")
         reason = "" if g.editor else review_reason(author + "\n" + body, settings)
         cid = g.db.execute("""INSERT INTO comments
             (post_id,root_id,reply_to_id,member_id,author,blogger,content,created,state,reason)
-            VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id""", (pid, root, reply or None,
-                g.member["id"] if g.member else None, author, int(g.editor), body,
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", (pid, root, reply or None,
+                g.member["id"] if g.member else None, author, bool(g.editor), body,
                 now.isoformat(timespec="seconds"), "pending" if reason else "live", reason)).fetchone()[0]
         if not reason:
             notify(cid)
@@ -379,14 +336,14 @@ def publish():
 def like(cid):
     actor = identity()
     with g.db:
-        g.db.execute("BEGIN IMMEDIATE")
-        if not one("SELECT 1 FROM visible_comments WHERE id=?", cid):
+        g.db.lock()
+        if not one("SELECT 1 FROM visible_comments WHERE id=%s", cid):
             abort(404)
-        liked = not g.db.execute("DELETE FROM reactions WHERE comment_id=? AND actor=?",
+        liked = not g.db.execute("DELETE FROM reactions WHERE comment_id=%s AND actor=%s",
                                  (cid, actor)).rowcount
         if liked:
-            g.db.execute("INSERT INTO reactions VALUES(?,?)", (cid, actor))
-        count = one("SELECT count(*) FROM reactions WHERE comment_id=?", cid)[0]
+            g.db.execute("INSERT INTO reactions VALUES(%s,%s)", (cid, actor))
+        count = one("SELECT count(*) FROM reactions WHERE comment_id=%s", cid)[0]
     return {"liked": liked, "count": count}
 
 
@@ -402,13 +359,13 @@ def review():
         action = request.form["action"]
         with g.db:
             if action == "settings":
-                g.db.execute("""UPDATE discussion_settings SET guests=?,review_all=?,keywords=?
-                    WHERE id=1""", (int("guests" in request.form), int("all" in request.form),
+                g.db.execute("""UPDATE discussion_settings SET guests=%s,review_all=%s,keywords=%s
+                    WHERE id=1""", (bool("guests" in request.form), bool("all" in request.form),
                                     request.form["keywords"][:3000]))
                 flash("评论设置已保存。")
             elif action in {"live", "hidden"}:
                 cid = request.form.get("id", type=int)
-                g.db.execute("UPDATE comments SET state=? WHERE id=?", (action, cid))
+                g.db.execute("UPDATE comments SET state=%s WHERE id=%s", (action, cid))
                 if action == "live":
                     notify(cid)
             else:
@@ -420,6 +377,6 @@ def review():
     items = rows("""SELECT c.*,p.title,t.author AS target,v.id AS visible
         FROM comments c LEFT JOIN posts p ON p.id=c.post_id
         LEFT JOIN comments t ON c.reply_to_id=t.id LEFT JOIN visible_comments v ON v.id=c.id
-        WHERE c.state=? ORDER BY c.id DESC LIMIT 20 OFFSET ?""", state, (page-1)*20)
+        WHERE c.state=%s ORDER BY c.id DESC LIMIT 20 OFFSET %s""", state, (page-1)*20)
     return render_template("review.html", items=items, counts=counts, state=state,
                            page=page, pages=pages, settings=one("SELECT * FROM discussion_settings"))

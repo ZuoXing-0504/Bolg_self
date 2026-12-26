@@ -24,11 +24,11 @@ def exists(cover):
     if cover in BUILTINS:
         return True
     match = MEDIA.fullmatch(cover)
-    return bool(match and g.db.execute("SELECT 1 FROM images WHERE key=?", (match[1],)).fetchone())
+    return bool(match and g.db.execute("SELECT 1 FROM images WHERE key=%s", (match[1],)).fetchone())
 
 
 def lock_cover(cover):
-    g.db.execute("BEGIN IMMEDIATE")
+    g.db.lock()
     if not exists(cover):
         abort(400, "封面不存在，请重新选择。")
 
@@ -52,7 +52,7 @@ def save_image(upload, optimize):
     key = secrets.token_hex(16)
     filename = re.split(r"[/\\]",upload.filename or "")[-1].replace("\x00","")[:120] or "图片"
     with g.db:
-        g.db.execute("INSERT INTO images VALUES(?,?,?)",(key,mime,raw))
-        g.db.execute("INSERT INTO image_info VALUES(?,?,?,?,?)",
+        g.db.execute("INSERT INTO images VALUES(%s,%s,%s)",(key,mime,raw))
+        g.db.execute("INSERT INTO image_info VALUES(%s,%s,%s,%s,%s)",
                      (key,filename,width,height,datetime.now(timezone.utc).isoformat()))
     return url_for("image",key=key)

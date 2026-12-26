@@ -5,7 +5,7 @@ import os
 import re
 import secrets
 import smtplib
-import sqlite3
+from sqlalchemy.exc import IntegrityError
 import ssl
 import tempfile
 import time
@@ -15,18 +15,6 @@ from email.utils import formatdate, make_msgid
 from flask import (abort, current_app, flash, g, redirect, render_template,
                    request, session)
 from werkzeug.security import generate_password_hash
-
-
-def initialize(db):
-    if "email" not in {row[1] for row in db.execute("PRAGMA table_info(members)")}:
-        db.execute("ALTER TABLE members ADD COLUMN email TEXT COLLATE NOCASE")
-    db.executescript("""
-        CREATE UNIQUE INDEX IF NOT EXISTS member_email ON members(email COLLATE NOCASE);
-        CREATE TABLE IF NOT EXISTS signup_codes(
-            owner TEXT PRIMARY KEY, recipient TEXT NOT NULL,
-            digest TEXT NOT NULL, sent INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS mail_events(recipient TEXT NOT NULL, sent INTEGER NOT NULL);
-    """)
 
 
 def normalize(value):
@@ -133,25 +121,25 @@ def send_code():
     now = int(time.time())
     db = g.db
     with db:
-        db.execute("BEGIN IMMEDIATE")
-        db.execute("DELETE FROM signup_codes WHERE sent<=?", (now-600,))
-        db.execute("DELETE FROM mail_events WHERE sent<=?", (now-86400,))
-        count, latest = db.execute("SELECT count(*),max(sent) FROM mail_events WHERE recipient=?",
+        db.lock()
+        db.execute("DELETE FROM signup_codes WHERE sent<=%s", (now-600,))
+        db.execute("DELETE FROM mail_events WHERE sent<=%s", (now-86400,))
+        count, latest = db.execute("SELECT count(*),max(sent) FROM mail_events WHERE recipient=%s",
                                    (recipient,)).fetchone()
         if (latest and latest > now-60) or count >= 6:
             return {"error": "发送过于频繁，每分钟限发一次，每个邮箱每天最多 6 次。"}, 429
         if db.execute("SELECT count(*) FROM mail_events").fetchone()[0] >= 100:
             return {"error": "今日发信额度已用完，请稍后再试。"}, 429
-        db.execute("INSERT INTO mail_events VALUES(?,?)", (recipient, now))
-        if bool(db.execute("SELECT 1 FROM members WHERE email=?", (address,)).fetchone()) != reset:
+        db.execute("INSERT INTO mail_events VALUES(%s,%s)", (recipient, now))
+        if bool(db.execute("SELECT 1 FROM members WHERE email=%s", (address,)).fetchone()) != reset:
             return {"sent": True}
-        db.execute("INSERT INTO signup_codes(owner,recipient,digest,sent) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET recipient=excluded.recipient,digest=excluded.digest,sent=excluded.sent,attempts=0",
+        db.execute("INSERT INTO signup_codes(owner,recipient,digest,sent) VALUES(%s,%s,%s,%s) ON CONFLICT(owner) DO UPDATE SET recipient=excluded.recipient,digest=excluded.digest,sent=excluded.sent,attempts=0",
                    (owner, recipient, digest, now))
     try:
         deliver(config, address, code, reset=reset)
     except OSError:
         with db:
-            db.execute("DELETE FROM signup_codes WHERE owner=? AND digest=?", (owner, digest))
+            db.execute("DELETE FROM signup_codes WHERE owner=%s AND digest=%s", (owner, digest))
         return {"error": "邮件发送失败，请稍后重试或联系博主。"}, 503
     return {"sent": True}
 
@@ -169,25 +157,25 @@ def register(address, name, password, code, reset=False):
     expected = sign(f"{owner}:{recipient}:{code}")
     db = g.db
     with db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT * FROM signup_codes WHERE owner=? AND recipient=?",
+        db.lock()
+        row = db.execute("SELECT * FROM signup_codes WHERE owner=%s AND recipient=%s",
                          (owner, recipient)).fetchone()
         if not row or row["sent"] <= time.time()-600 or row["attempts"] >= 5:
             return invalid
         if not hmac.compare_digest(row["digest"], expected):
-            db.execute("UPDATE signup_codes SET attempts=attempts+1 WHERE owner=?", (owner,))
+            db.execute("UPDATE signup_codes SET attempts=attempts+1 WHERE owner=%s", (owner,))
             return invalid
         if reset:
-            db.execute("UPDATE members SET password=?,version=? WHERE email=?",
+            db.execute("UPDATE members SET password=%s,version=%s WHERE email=%s",
                        (generate_password_hash(password),secrets.token_hex(16),address))
-            db.execute("DELETE FROM signup_codes WHERE recipient=?",(recipient,))
+            db.execute("DELETE FROM signup_codes WHERE recipient=%s",(recipient,))
             return ""
-        if db.execute("SELECT 1 FROM members WHERE lower(name)=lower(?)", (name,)).fetchone():
+        if db.execute("SELECT 1 FROM members WHERE lower(name)=lower(%s)", (name,)).fetchone():
             return "昵称已被使用，请换一个。"
         try:
-            db.execute("INSERT INTO members(name,email,password,version) VALUES(?,?,?,?)",
+            db.execute("INSERT INTO members(name,email,password,version) VALUES(%s,%s,%s,%s)",
                        (name, address, generate_password_hash(password), secrets.token_hex(16)))
-        except sqlite3.IntegrityError:
+        except IntegrityError:
             return "昵称或邮箱已被使用。"
-        db.execute("DELETE FROM signup_codes WHERE recipient=?", (recipient,))
+        db.execute("DELETE FROM signup_codes WHERE recipient=%s", (recipient,))
     return ""

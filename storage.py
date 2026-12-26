@@ -1,74 +1,89 @@
-"""SQLite schema, legacy upgrades and database selection."""
-import sqlite3
+"""PostgreSQL connections. SQLAlchemy owns pooling and transactions."""
+import os
+from datetime import date
 from pathlib import Path
-import community
-import mail_signup
-import user_admin
-import dashboard
-import network
-import upgrades
+
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
 
 
-def connect(path):
-    conn = sqlite3.connect(path, timeout=8)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+def database_url():
+    if os.getenv("FOLIO_DATABASE_URL"):
+        return os.environ["FOLIO_DATABASE_URL"]
+    if not os.getenv("PGDATABASE"):
+        raise RuntimeError("Set FOLIO_DATABASE_URL or PostgreSQL PG* environment variables")
+    return sa.URL.create("postgresql+psycopg", database=os.environ["PGDATABASE"])
 
 
-def initialize(path):
-    from sample import SITE, POSTS
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = connect(path)
-    try:
-        with db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS site (
-                    id INTEGER PRIMARY KEY, name TEXT, subtitle TEXT, bio TEXT);
-                CREATE TABLE IF NOT EXISTS posts (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, category TEXT,
-                    summary TEXT, body TEXT, published INTEGER, created TEXT, cover TEXT);
-                CREATE TABLE IF NOT EXISTS images (
-                    key TEXT PRIMARY KEY, mime TEXT, content BLOB);
-                CREATE TABLE IF NOT EXISTS admin (
-                    id INTEGER PRIMARY KEY CHECK (id=1), password TEXT NOT NULL,
-                    version TEXT NOT NULL, initial INTEGER NOT NULL);
-            """)
-            columns = {r[1] for r in db.execute("PRAGMA table_info(posts)")}
-            for col in ("published_at", "updated_at", "trashed"):
-                if col not in columns:
-                    db.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT")
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS revisions (
-                  id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
-                  title TEXT, category TEXT, summary TEXT, body TEXT, cover TEXT, saved TEXT);
-                CREATE TABLE IF NOT EXISTS autosaves (
-                  slot INTEGER PRIMARY KEY, title TEXT, category TEXT, summary TEXT, body TEXT, cover TEXT, saved TEXT);
-            """)
-            db.executescript(community.SCHEMA)
-            mail_signup.initialize(db)
-            user_admin.initialize(db)
-            db.executescript(dashboard.SCHEMA)
-            db.executescript(network.SCHEMA)
-            upgrades.upgrade(db)
-            if not db.execute("SELECT 1 FROM site").fetchone():
-                db.execute("INSERT INTO site VALUES (1,?,?,?)", SITE)
-                db.executemany("""INSERT INTO posts
-                    (title,category,summary,body,published,created,cover)
-                    VALUES (?,?,?,?,1,?,?)""", POSTS)
-            db.execute("UPDATE posts SET published_at=created WHERE published=1 AND published_at IS NULL")
-            db.execute("UPDATE posts SET updated_at=created WHERE updated_at IS NULL")
-    finally:
-        db.close()
+def engine(url=None):
+    target = sa.engine.make_url(url or database_url())
+    if target.drivername != "postgresql+psycopg":
+        raise ValueError("Expected postgresql+psycopg")
+    return sa.create_engine(target, pool_size=3, max_overflow=2, pool_timeout=8,
+                            pool_pre_ping=True, hide_parameters=True,
+                            connect_args={"options":"-c timezone=Asia/Shanghai","connect_timeout":6})
 
 
+def migrate(url=None):
+    config = Config(str(Path(__file__).with_name("alembic.ini")))
+    config.attributes["url"] = url or database_url()
+    command.upgrade(config, "head")
 
 
-def backend(path, url):
-    if url:
-        from postgres_store import database
-        path.parent.mkdir(parents=True,exist_ok=True)
-        return database(url)
-    initialize(path)
-    return lambda: connect(path)
+class Row:
+    """Preserve ISO dates in the presentation layer, including timezone offsets."""
+    def __init__(self, row):
+        self.values = tuple(x.isoformat() if isinstance(x,date) else x for x in row)
+        self.names = dict(zip(row._fields,self.values))
+
+    def __iter__(self):
+        return iter(self.values)
+
+    def __getitem__(self, key):
+        return self.values[key] if isinstance(key,int) else self.names[key]
+
+
+class Result:
+    def __init__(self, result):
+        self.result = result
+        self.rowcount = result.rowcount
+
+    def __iter__(self):
+        return (Row(row) for row in self.result)
+
+    def fetchone(self):
+        row = self.result.fetchone()
+        return Row(row) if row is not None else None
+
+    def fetchall(self):
+        return list(self)
+
+
+class Connection:
+    def __init__(self, pool):
+        self.pool = pool
+        self.conn = pool.connect()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc, *_):
+        if exc:
+            self.conn.rollback()
+        else:
+            self.conn.commit()
+
+    def close(self):
+        self.conn.close()
+
+    def lock(self):
+        self.conn.exec_driver_sql("SELECT pg_advisory_xact_lock(761902)")
+
+    def execute(self, sql, args=()):
+        if isinstance(args, dict):
+            return Result(self.conn.execute(sa.text(sql),args))
+        return Result(self.conn.exec_driver_sql(sql,args))
+
+    def executemany(self, sql, rows):
+        return self.execute(sql,list(rows))

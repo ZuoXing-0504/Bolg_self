@@ -4,23 +4,25 @@ import unittest
 from pathlib import Path
 
 import blog
+import storage
+from tests.base import DatabaseTest
 
 
-class CommunityTests(unittest.TestCase):
-    def setUp(self):
+class CommunityTests(DatabaseTest):
+    def setup_case(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        path = Path(folder.name) / "test.db"
-        self.app = blog.create_app(path, web=True)
+        path = Path(folder.name)
+        self.app = self.app_for(path, web=True)
         self.app.testing = True
-        self.db = blog.connect(path)
+        self.db = storage.Connection(self.pool)
         self.addCleanup(self.db.close)
         self.guest = self.app.test_client()
         self.member = self.app.test_client()
-        self.admin = blog.create_app(path, editor=True).test_client()
+        self.admin = self.app_for(path, editor=True).test_client()
         self.pwd = "passphrase-for-test"
         with self.db:
-            self.db.execute("INSERT INTO members(name,password,version) VALUES(?,?,?)",
+            self.db.execute("INSERT INTO members(name,password,version) VALUES(%s,%s,%s)",
                             ("枫",blog.generate_password_hash(self.pwd),"legacy"))
         self.post(self.member, "/signin", name="枫", password=self.pwd)
 
@@ -66,7 +68,7 @@ class CommunityTests(unittest.TestCase):
         self.comment(self.guest,"跨主题",1,2)
         self.assertNotIn("跨主题",self.guest.get("/post/2").text)
         with self.db:
-            self.db.execute("UPDATE posts SET published=0 WHERE id=1")
+            self.db.execute("UPDATE posts SET published=false WHERE id=1")
         self.assertEqual(self.comment(self.guest,"草稿",pid=1).status_code,404)
         self.assertNotIn("example.com",self.member.get("/me").text)
         self.assertEqual(self.guest.get("/comments/1").status_code,404)
@@ -103,7 +105,7 @@ class CommunityTests(unittest.TestCase):
         self.assertIn("今天出门了",self.guest.get("/square").text)
         self.assertNotIn("example.com",self.guest.get("/square").text)
         with self.db:
-            self.db.execute("INSERT INTO members(name,password,version) VALUES(?,?,?)",
+            self.db.execute("INSERT INTO members(name,password,version) VALUES(%s,%s,%s)",
                             ("林",blog.generate_password_hash(self.pwd),"fresh"))
         self.post(self.guest,"/signin",name="林",password=self.pwd)
         self.assertNotIn("今天出门了",self.guest.get("/square?feed=following").text)
@@ -116,11 +118,11 @@ class CommunityTests(unittest.TestCase):
 
     def test_message_pages(self):
         with self.db:
-            self.db.executemany("INSERT INTO alerts(member_id,stamp,message,link) VALUES(1,'2026',?,'/me')",
+            self.db.executemany("INSERT INTO alerts(member_id,stamp,message,link) VALUES(1,'2026-01-01',%s,'/me')",
                                 [(f"notice-{i:03}",) for i in range(55)])
         self.assertIn("notice-000",self.member.get("/me?page=3").text)
         self.post(self.member,"/me/read",message=[f"alert-{i}" for i in range(36,56)])
-        self.assertEqual(self.db.execute("SELECT sum(seen) FROM alerts").fetchone()[0],20)
+        self.assertEqual(self.db.execute("SELECT sum(seen::int) FROM alerts").fetchone()[0],20)
 
 
     def test_manage_content(self):
@@ -156,10 +158,10 @@ class CommunityTests(unittest.TestCase):
 
     def test_reading(self):
         with self.db:
-            self.db.execute("UPDATE posts SET published=0,title='隐藏草稿' WHERE id=2")
+            self.db.execute("UPDATE posts SET published=false,title='隐藏草稿' WHERE id=2")
             for i in range(9):
                 self.db.execute("""INSERT INTO posts(title,body,summary,category,created,updated_at,published_at,published,cover)
-                    VALUES(?,'text','sum','随笔','2026','2026','2026',1,'forest')""",(f"分页{i}",))
+                    VALUES(%s,'text','sum','随笔','2026-01-01','2026-01-01','2026-01-01',true,'forest')""",(f"分页{i}",))
         home = self.guest.get("/?q=分页")
         self.assertIn("下一页",home.text)
         self.assertEqual(home.text.count('class="card"'),7)

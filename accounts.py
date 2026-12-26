@@ -1,6 +1,6 @@
 """Member profiles, favorites and email password recovery."""
 from io import BytesIO
-import sqlite3
+from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps
 from flask import Response, abort, flash, g, redirect, render_template, request
 from community import social, clean_name, one, rows
@@ -10,20 +10,20 @@ import mail_signup
 @social.get("/people/<int:uid>")
 def person(uid):
     user = one("""SELECT m.id,m.name,p.bio,p.avatar IS NOT NULL AS has_avatar FROM members m
-        LEFT JOIN profiles p ON p.member_id=m.id WHERE m.id=? AND disabled=0""",uid)
+        LEFT JOIN profiles p ON p.member_id=m.id WHERE m.id=%s AND disabled=false""",uid)
     if not user:
         abort(404)
-    comments = rows("SELECT id,content,created FROM visible_comments WHERE member_id=? ORDER BY id DESC LIMIT 30",uid)
-    following = g.member and one("SELECT 1 FROM follows WHERE follower=? AND author=?",g.member["id"],uid)
+    comments = rows("SELECT id,content,created FROM visible_comments WHERE member_id=%s ORDER BY id DESC LIMIT 30",uid)
+    following = g.member and one("SELECT 1 FROM follows WHERE follower=%s AND author=%s",g.member["id"],uid)
     updates = rows("""SELECT e.*,p.published FROM entries e LEFT JOIN posts p ON p.id=e.post_id
-        WHERE e.member_id=? AND e.state='live' AND (e.post_id IS NULL OR p.published=1)
+        WHERE e.member_id=%s AND e.state='live' AND (e.post_id IS NULL OR p.published=true)
         ORDER BY e.id DESC LIMIT 20""",uid)
     return render_template("person.html",person=user,comments=comments,following=following,updates=updates)
 
 
 @social.get("/avatars/<int:uid>")
 def avatar(uid):
-    row = one("SELECT avatar FROM profiles WHERE member_id=?",uid)
+    row = one("SELECT avatar FROM profiles WHERE member_id=%s",uid)
     if not row or not row[0]:
         abort(404)
     return Response(row[0],mimetype="image/jpeg")
@@ -54,13 +54,13 @@ def update_profile():
             return redirect("/me")
     try:
         with g.db:
-            g.db.execute("UPDATE members SET name=? WHERE id=?",(nickname,uid))
-            g.db.execute("UPDATE comments SET author=? WHERE member_id=?",(nickname,uid))
-            g.db.execute("""INSERT INTO profiles(member_id,bio,avatar) VALUES(?,?,?)
+            g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
+            g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(nickname,uid))
+            g.db.execute("""INSERT INTO profiles(member_id,bio,avatar) VALUES(%s,%s,%s)
                 ON CONFLICT(member_id) DO UPDATE SET bio=excluded.bio,
                 avatar=coalesce(excluded.avatar,profiles.avatar)""",(uid,bio,image))
         flash("资料已更新。")
-    except sqlite3.IntegrityError:
+    except IntegrityError:
         flash("昵称已被使用。")
     return redirect("/me")
 
@@ -69,12 +69,12 @@ def update_profile():
 def favorite(pid):
     if not g.member:
         abort(403)
-    if not one("SELECT 1 FROM posts WHERE id=? AND published=1",pid):
+    if not one("SELECT 1 FROM posts WHERE id=%s AND published=true",pid):
         abort(404)
     pair = (g.member["id"],pid)
     with g.db:
-        if not g.db.execute("DELETE FROM favorites WHERE member_id=? AND post_id=?",pair).rowcount:
-            g.db.execute("INSERT INTO favorites VALUES(?,?)",pair)
+        if not g.db.execute("DELETE FROM favorites WHERE member_id=%s AND post_id=%s",pair).rowcount:
+            g.db.execute("INSERT INTO favorites VALUES(%s,%s)",pair)
     return redirect(f"/post/{pid}")
 
 

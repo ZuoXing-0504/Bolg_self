@@ -4,22 +4,24 @@ import unittest
 from pathlib import Path
 
 import blog
+import storage
+from tests.base import DatabaseTest
 
 
-class UserAdminTests(unittest.TestCase):
-    def setUp(self):
+class UserAdminTests(DatabaseTest):
+    def setup_case(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        path = Path(tmp.name) / "site.db"
-        self.app = blog.create_app(path, web=True)
+        path = Path(tmp.name)
+        self.app = self.app_for(path, web=True)
         self.app.testing = True
-        db = blog.connect(path)
+        db = storage.Connection(self.pool)
         self.addCleanup(db.close)
         self.password = "local-testing-only"
         hashed = blog.generate_password_hash(self.password)
         blog.set_password(db, hashed, False)
         with db:
-            db.executemany("INSERT INTO members(name,email,password,version) VALUES(?,?,?,?)",
+            db.executemany("INSERT INTO members(name,email,password,version) VALUES(%s,%s,%s,%s)",
                            [("山雀","bird@example.org",hashed,"one"),("小河",None,hashed,"two")])
         self.admin = self.app.test_client()
         self.member = self.app.test_client()
