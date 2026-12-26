@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Folio TLS certificate twice daily
+[Timer]
+OnCalendar=*-*-* 04,16:10:00
+Persistent=true
+RandomizedDelaySec=600
+[Install]
+WantedBy=timers.target

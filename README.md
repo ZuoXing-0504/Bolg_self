@@ -38,3 +38,17 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
 ## 回归测试
 
 测试套件覆盖注册与邮件模拟、管理员权限、社区、编辑发布、定时发布、素材、并发冲突、回滚和数据库还原。运行 python tests/load_local.py 对本机开发端口并发读取五种页面，仅用于测试数据库。使用 docker stats --no-stream 查看资源，使用 pg_stat_activity 统计连接。
+
+
+## HTTPS 与独立部署
+
+生产目录 /opt/folio。BLOG_HOST 填公网 IP。宿主机只需放行 TCP 443。Nginx 用 TLS-ALPN 将证书验证请求转发到同一网络命名空间内的临时 lego 进程，其他 TLS 请求仍由博客处理，保留现有 80 端口。首次启动可使用临时自签证书做引导，待可信证书签发并验证后再切流。确认接受 CA 订户协议后执行以下命令。
+
+    cd /opt/folio
+    install -d -m 700 acme certs
+    install -m 644 deploy/folio-cert.* /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl start folio-cert.service
+    systemctl enable --now folio-cert.timer
+
+定时器每日两次检查有效期。用 journalctl -u folio-cert.service 检查签发记录。数据卷 settings 保存 SMTP 和会话配置，单独保管 .env、acme、certs 和 settings。不要将这些目录打包进镜像或 Git。

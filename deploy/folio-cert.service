@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh short-lived IP certificate via TLS-ALPN
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/folio/deploy/renew.sh
+UMask=0077
