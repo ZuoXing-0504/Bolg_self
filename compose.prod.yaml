@@ -1,0 +1,14 @@
+services:
+  blog-web:
+    environment:
+      FOLIO_LOCAL_HTTP: "0"
+  blog-nginx:
+    ports: !override ["443:443"]
+    environment:
+      BLOG_HOST: ${BLOG_HOST:?Set BLOG_HOST}
+      NGINX_ENVSUBST_FILTER: ^BLOG_HOST$$
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    volumes:
+      - ./deploy/nginx/prod.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/site.template:/etc/nginx/templates/site.conf.template:ro
+      - ./certs:/etc/folio-tls:ro

@@ -19,3 +19,17 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
 运行 python snapshots.py daily 生成压缩归档，保留最近七日和此前四个七日区间各一份。程序先检查剩余空间，在临时目录写入并验证目录后原子替换。失败会在后台概览、备份记录及任务日志提示。将已挂载的异地备份目录通过 FOLIO_OFFSITE 指定并在其中放置 .folio-target 标记可开启额外副本。默认关闭。
 
 用独立新库的环境配置执行 python snapshots.py restore /path/to/trusted.dump。仅恢复可信归档，拒绝覆盖非空 public。恢复后运行 python blog.py migrate。管理后台下载包排除管理员、验证码、发信事件，仍含会员信息，应私密保存。使用此包恢复后需重设管理员。会话密钥、QQ 邮箱配置和证书在数据库外，迁移时单独保护。
+
+
+## Docker Compose
+
+用 .env.example 创建不入库的 .env，POSTGRES_PASSWORD 与 BLOG_PASSWORD 使用两组独立随机值。首次创建数据库卷会初始化普通应用用户。使用 Docker Compose v2.24.4 以上版本。
+
+    docker compose up -d --build --wait
+    docker compose exec blog-web python blog.py reset
+
+开发入口仅绑定 127.0.0.1 的 18765 端口。生产环境设置 BLOG_HOST 为公网 IP，使用 certs/fullchain.pem、certs/privkey.pem 并叠加 compose.prod.yaml，仅发布 443。
+
+    docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
+
+数据库、配置和备份分别位于 database、settings、archives 卷。不要使用 down -v。scheduler 按北京时间每分钟调度，03:15 执行每日备份，停机后当日补跑。使用 docker compose exec blog-scheduler sh deploy/backup.sh 立即备份。数据库服务无宿主机映射。

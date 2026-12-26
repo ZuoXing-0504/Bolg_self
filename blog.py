@@ -65,9 +65,10 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
     app.jinja_env.globals.update(cover_url=assets.cover_url,builtin_covers=assets.BUILTINS)
     app.config["SMTP_FILE"] = data_dir / "qq-smtp.json"
     app.config.update(MAX_CONTENT_LENGTH=5 * 1024 * 1024, MAX_FORM_MEMORY_SIZE=1024 * 1024)
+    secure = web and os.getenv("FOLIO_LOCAL_HTTP") != "1"
     app.config.update(SECRET_KEY=session_key(data_dir/"blog"),
-                      SESSION_COOKIE_NAME="__Host-folio" if web else "folio_local",
-                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=web,
+                      SESSION_COOKIE_NAME="__Host-folio" if secure else "folio_local",
+                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SECURE=secure,
                       SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
     if editor:
         app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
@@ -85,7 +86,7 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
             g.signed_in = bool(g.account and session.get("version") == g.account["version"])
             g.editor = g.signed_in and not g.account["initial"]
             if request.blueprint != "social" and request.endpoint not in {
-                    None, "home", "archive", "about", "article", "image", "login", "admin", "robots", "sitemap", "feed"}:
+                    None, "health", "home", "archive", "about", "article", "image", "login", "admin", "robots", "sitemap", "feed"}:
                 if not g.signed_in:
                     if request.method == "POST":
                         abort(403)
@@ -122,6 +123,11 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
         return dict(site=g.db.execute("SELECT * FROM site WHERE id=1").fetchone(),
                     editor=g.editor, web=web, year=now()[:4],
                     csrf=session.setdefault("csrf", secrets.token_hex(32)) if needs_token else "")
+
+    @app.get("/healthz")
+    def health():
+        g.db.execute("SELECT 1 FROM site").fetchone()
+        return {"ok": True}
 
     @app.get("/")
     def home():
@@ -414,7 +420,7 @@ def register_editor(app, find_post):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["migrate", "local", "public", "backup", "web", "reset"], default="local", nargs="%s")
+    parser.add_argument("mode", choices=["migrate", "local", "public", "backup", "web", "reset"], default="local", nargs="?")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int)
     args = parser.parse_args()
@@ -435,6 +441,6 @@ if __name__ == "__main__":
         port = args.port or (8765 if edit else 8080)
         print(f"http://127.0.0.1:{port}/", flush=True)
         serve(create_app(editor=edit, web=args.mode == "web",url=database_url()),
-              host=args.host if args.mode == "public" else "127.0.0.1",
-              port=port, threads=3, url_scheme="https" if args.mode == "web" else "http",
+              host=args.host if args.mode in {"public","web"} else "127.0.0.1",
+              port=port, threads=3, url_scheme="https" if args.mode == "web" and os.getenv("FOLIO_LOCAL_HTTP")!="1" else "http",
               max_request_body_size=5 * 1024 * 1024)

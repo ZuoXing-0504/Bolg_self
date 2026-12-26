@@ -1,0 +1,85 @@
+name: folio
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "8m", max-file: "3" }
+x-app: &app
+  image: folio-app:3
+  networks: [private, edge]
+  environment: &pg
+    PGHOST: blog-db
+    PGDATABASE: ${PGDATABASE:-folio}
+    PGUSER: folio
+    PGPASSWORD: ${BLOG_PASSWORD:?Set BLOG_PASSWORD}
+    TZ: Asia/Shanghai
+services:
+  blog-db:
+    <<: *common
+    image: postgres:16-alpine
+    mem_limit: 512m
+    networks: [private]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      BLOG_PASSWORD: ${BLOG_PASSWORD:?Set BLOG_PASSWORD}
+      TZ: Asia/Shanghai
+    command: [postgres, -c, shared_buffers=96MB, -c, max_connections=35]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/01-blog.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U folio -d folio"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  blog-web:
+    <<: [*common, *app]
+    build: .
+    mem_limit: 384m
+    depends_on:
+      blog-db: {condition: service_healthy}
+    environment:
+      <<: *pg
+      FOLIO_LOCAL_HTTP: "1"
+    volumes: [settings:/app/data, archives:/app/backups:ro]
+    command: ["sh","-ec","python blog.py migrate && exec python blog.py web --host 0.0.0.0 --port 8080"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=4)"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+  blog-scheduler:
+    <<: [*common, *app]
+    mem_limit: 256m
+    depends_on:
+      blog-web: {condition: service_healthy}
+    volumes: [archives:/app/backups]
+    command: ["python","scheduler.py"]
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; assert time.time()-os.stat('/tmp/scheduler-ok').st_mtime < 150"]
+      interval: 20s
+      timeout: 4s
+      retries: 3
+  blog-nginx:
+    <<: *common
+    image: nginx:1.29-alpine
+    mem_limit: 64m
+    networks: [edge]
+    depends_on:
+      blog-web: {condition: service_healthy}
+    ports: ["127.0.0.1:${BLOG_PORT:-18765}:80"]
+    volumes:
+      - ./deploy/nginx/dev.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/routes.conf:/etc/nginx/routes.conf:ro
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:8090/healthz >/dev/null"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+networks:
+  private: {internal: true}
+  edge: {}
+volumes:
+  database:
+  settings:
+  archives:

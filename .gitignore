@@ -18,3 +18,7 @@ qq-smtp.json
 /admin-preview.png
 
 *.session-key
+
+!.env.example
+/certs/
+/transfer/
