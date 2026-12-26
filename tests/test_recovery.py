@@ -44,3 +44,17 @@ class Recovery(DatabaseTest):
                 (folder/(now-timedelta(days=i)).strftime("daily-%Y%m%d.dump")).touch()
             snapshots.prune(folder,now.date())
             self.assertEqual(len(list(folder.glob("*.dump"))),11)
+
+
+    def test_daily_rotation_keeps_four_weeks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            for day in range(90):
+                stamp = datetime(2026,1,1)+timedelta(days=day)
+                (folder/stamp.strftime("daily-%Y%m%d.dump")).touch()
+                snapshots.prune(folder,stamp.date())
+                if day >= 34:
+                    ages = [(stamp-datetime.strptime(p.stem,"daily-%Y%m%d")).days
+                            for p in folder.glob("daily-*.dump")]
+                    self.assertEqual(sorted(a for a in ages if a<7), list(range(7)))
+                    self.assertEqual(sorted(a//7 for a in ages if a>=7),[1,2,3,4])

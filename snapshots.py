@@ -62,9 +62,9 @@ def restore(archive,target):
 
 
 def prune(folder,today):
-    # Newest snapshot per seven-day window after the first seven days.
+    # Keep the oldest in each window so it can age into the next week.
     weeks = set()
-    for path in sorted(folder.glob("daily-????????.dump"),reverse=True):
+    for path in sorted(folder.glob("daily-????????.dump")):
         try:
             age = (today-datetime.strptime(path.stem,"daily-%Y%m%d").date()).days
         except ValueError:

@@ -52,3 +52,21 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
     systemctl enable --now folio-cert.timer
 
 定时器每日两次检查有效期。用 journalctl -u folio-cert.service 检查签发记录。数据卷 settings 保存 SMTP 和会话配置，单独保管 .env、acme、certs 和 settings。不要将这些目录打包进镜像或 Git。
+
+
+## 切换与回退
+
+切换前暂停写入和旧定时发布。保留旧数据库、代码、配置和最后一次原生归档至少七天。使用独立库演练转换，核对每张表的数量与内容、外键、序列及未发布内容的可见性。切换时设置 PGDATABASE 指向验收过的新库并重建应用和任务容器，确认 HTTPS 和健康检查后再将旧入口以临时重定向指向新站。
+
+原生备份在独立空库恢复后，可执行 python verify_restore.py 恢复库名 对比同一集群两库的业务表。校验期间应暂停业务写入和访问统计。若需回退，先冻结新站并备份，核对切换后的新增写入，完成数据回迁后再恢复旧入口。请勿直接开放两个可写站点。
+
+
+### 上线核对
+
+全量 PostgreSQL 恢复需要先创建空库并将所有者设为 folio，再用任务容器执行恢复脚本。例如在生产 Compose 环境下执行以下命令，恢复文件名按需替换。
+
+    docker compose exec -T blog-db createdb -U postgres -O folio restore_check
+    docker compose exec -T -e PGDATABASE=restore_check blog-scheduler sh deploy/restore.sh /app/backups/your-backup.dump
+    docker compose exec -T blog-scheduler python verify_restore.py restore_check
+
+生产服务器的 .env 用 COMPOSE_FILE=compose.yaml:compose.prod.yaml 固定生产配置。开发环境保留单独的 compose.yaml。
