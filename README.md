@@ -28,7 +28,9 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
     docker compose up -d --build --wait
     docker compose exec blog-web python blog.py reset
 
-开发入口仅绑定 127.0.0.1 的 18765 端口。生产环境设置 BLOG_HOST 为公网 IP，使用 certs/fullchain.pem、certs/privkey.pem 并叠加 compose.prod.yaml，仅发布 443。
+开发入口仅绑定 127.0.0.1 的 18765 端口。生产环境设置 BLOG_HOST 为公网 IP，使用 certs/fullchain.pem、certs/privkey.pem 并叠加 compose.prod.yaml。生产 Nginx 发布 80 和 443，HTTP 使用 308 跳转至配置的 HTTPS 地址，保留路径和查询参数。
+
+生产容器内存上限为 Web 640 MiB、PostgreSQL 512 MiB、定时任务 192 MiB、Nginx 64 MiB。Web 为上传图片解码与压缩预留余量。调整后可使用 docker stats --no-stream 查看实际占用。
 
     docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
 
@@ -42,7 +44,7 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
 
 ## HTTPS 与独立部署
 
-生产目录 /opt/folio。BLOG_HOST 填公网 IP。宿主机只需放行 TCP 443。Nginx 用 TLS-ALPN 将证书验证请求转发到同一网络命名空间内的临时 lego 进程，其他 TLS 请求仍由博客处理，保留现有 80 端口。首次启动可使用临时自签证书做引导，待可信证书签发并验证后再切流。确认接受 CA 订户协议后执行以下命令。
+生产目录 /opt/folio。BLOG_HOST 填公网 IP。宿主机和云防火墙放行 TCP 80、443。Nginx 在 443 端口用 TLS-ALPN 将证书验证请求转发到同一网络命名空间内的临时 lego 进程，其他 TLS 请求仍由博客处理。首次启动可使用临时自签证书做引导，待可信证书签发并验证后再切流。确认接受 CA 订户协议后执行以下命令。
 
     cd /opt/folio
     install -d -m 700 acme certs

@@ -1,9 +1,12 @@
 services:
   blog-web:
+    mem_limit: 640m
     environment:
       FOLIO_LOCAL_HTTP: "0"
+  blog-scheduler:
+    mem_limit: 192m
   blog-nginx:
-    ports: !override ["443:443"]
+    ports: !override ["80:80", "443:443"]
     environment:
       BLOG_HOST: ${BLOG_HOST:?Set BLOG_HOST}
       NGINX_ENVSUBST_FILTER: ^BLOG_HOST$$
