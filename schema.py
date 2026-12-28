@@ -13,3 +13,11 @@ sa.Table("traffic",metadata,
     sa.Column("day",sa.Date,primary_key=True),
     sa.Column("source",sa.Text,primary_key=True),
     sa.Column("hits",sa.Integer,nullable=False))
+
+metadata.tables["favorites"].append_column(sa.Column("folder",sa.String(24),nullable=False,server_default=""))
+sa.Table("note_photos",metadata,
+    sa.Column("entry_id",sa.Integer,sa.ForeignKey("entries.id",ondelete="CASCADE"),primary_key=True),
+    sa.Column("photo",sa.LargeBinary,nullable=False))
+sa.Table("profile_covers",metadata,
+    sa.Column("member_id",sa.Integer,sa.ForeignKey("members.id",ondelete="CASCADE"),primary_key=True),
+    sa.Column("photo",sa.LargeBinary,nullable=False))

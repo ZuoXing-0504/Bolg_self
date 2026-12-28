@@ -8,7 +8,7 @@
 {% for msg in get_flashed_messages() %}<p class="notice" role="status">{{ msg }}</p>{% endfor %}
 <div id="composer-slot">
 {% if enabled %}
-<form id="composer" action="/comments" method="post">
+<form id="composer" data-draft="{{ g.actor or 'guest' }}" action="/comments" method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <input type="hidden" name="post" value="{{ d.pid }}">
 <input type="hidden" name="reply" value="0">

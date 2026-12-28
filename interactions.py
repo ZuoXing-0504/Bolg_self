@@ -3,7 +3,8 @@ from flask import abort, flash, g, redirect, render_template, request
 from community import social, moderation, one, rows, review_reason
 from network import alert, member_id, now
 
-NOTE = """SELECT e.*,m.name FROM entries e JOIN members m ON m.id=e.member_id
+NOTE = """SELECT e.*,m.name,EXISTS(SELECT 1 FROM note_photos WHERE entry_id=e.id) AS has_photo
+          FROM entries e JOIN members m ON m.id=e.member_id
           WHERE e.title='' AND e.state='live' AND m.disabled=false"""
 REPLY = """SELECT c.*,m.name FROM note_comments c JOIN members m ON m.id=c.member_id
            JOIN entries e ON e.id=c.entry_id JOIN members a ON a.id=e.member_id
@@ -115,6 +116,8 @@ def note(eid):
                     alert(entry["member_id"],g.member["name"]+" 评论了你的动态",f"/notes/{eid}")
             else:
                 abort(400)
+        if action=="reply" and request.accept_mimetypes.best=="application/json":
+            return {"location":f"/notes/{eid}"}
         return redirect(f"/notes/{eid}")
     entry = one(PUBLIC["note"],eid)
     if not entry:

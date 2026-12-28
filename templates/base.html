@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="generator" content="Folio 3.9">
+<meta name="generator" content="Folio 4.0">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
@@ -17,14 +17,14 @@
 <meta property="og:image" content="{{ cover_url(post.cover,true) if post else url_for('static',filename='hero.webp',_external=True) }}">
 {% endif %}
 <link rel="alternate" type="application/rss+xml" href="/feed.xml" title="{{ site.name }}">
-<link rel="stylesheet" href="/static/reading.css?v=25">
-<script src="/static/reading.js?v=38" defer></script>
+<link rel="stylesheet" href="/static/reading.css?v=40">
+<script src="/static/reading.js?v=40" defer></script>
 <link rel="icon" href="/static/mark.svg">
-<script src="/static/app.js?v=39" defer></script>
-<script src="/static/community.js?v=36" defer></script>
-{% if editor %}<link rel="stylesheet" href="/static/assets.css"><script defer src="/static/assets.js?v=39"></script>{% endif %}
-<link rel="stylesheet" href="/static/ui.css?v=39">
-<script src="/static/ui.js?v=37" defer></script>
+<script src="/static/app.js?v=40" defer></script>
+<script src="/static/community.js?v=40" defer></script>
+{% if editor %}<link rel="stylesheet" href="/static/assets.css"><script defer src="/static/assets.js?v=40"></script>{% endif %}
+<link rel="stylesheet" href="/static/ui.css?v=40">
+<script src="/static/ui.js?v=40" defer></script>
 </head>
 <body id="top"><div id="feedback" hidden role="status" aria-live="polite"></div>
 <header><div class="wrap bar">
@@ -36,8 +36,8 @@
 </nav>
 {% if web or editor %}<div class="user-nav"><button id="theme" title="切换明暗模式" aria-label="切换明暗模式">◐</button>
 {% if editor %}<a class="studio" href="/studio">写作台</a>{% endif %}
-{% if g.actor %}<a class="member-link" href="/me">{{ '消息' if editor else '个人中心' }}{% if g.unread %}<b>{{ g.unread }}</b>{% endif %}</a>
-{% else %}<a class="studio" href="/signin">登录</a>{% endif %}</div>{% endif %}
+{% if g.actor %}<a class="member-link" href="/me">{{ '消息' if editor else '个人中心' }}{% if g.unread %}<b aria-label="{{ g.unread }} 条未读消息" title="{{ g.unread }} 条未读消息">{{ g.unread }}</b>{% endif %}</a>
+{% else %}<a class="studio" href="{{ url_for('social.signin',next=request.full_path if request.query_string else request.path) }}">登录</a>{% endif %}</div>{% endif %}
 </div></header>
 {% if not discussion %}{% for msg in get_flashed_messages() %}<p class="wrap notice" role="status">{{ msg }}</p>{% endfor %}{% endif %}
 {% block main %}{% endblock %}

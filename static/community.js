@@ -45,6 +45,7 @@ function startReply(link) {
     slot.append(composer)
   }
   composer.elements.content.focus()
+  saveDraft(composer)
 }
 
 async function submitData(path, form) {
@@ -70,6 +71,8 @@ area?.addEventListener('click', async e => {
       const result = await submitData('/comments/' + btn.dataset.id + '/like',data)
       btn.setAttribute('aria-pressed', String(result.liked))
       btn.querySelector('span').textContent = result.count
+      if (result.liked && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        btn.querySelector('svg').animate?.([{transform:'scale(1)'},{transform:'scale(1.45)'},{transform:'scale(1)'}],320)
     } catch (err) { notifyUser(err.message) }
     finally { btn.disabled = false }
   }
@@ -81,7 +84,7 @@ composer?.addEventListener('submit', async e => {
   submit.disabled = true
   try {
     const result = await submitData(composer.action, new FormData(composer))
-    composer.elements.content.value = ''
+    clearDraft(composer)
     const dest = new URL(result.location, location.origin)
     if (dest.pathname === location.pathname && dest.search === location.search) {
       location.hash = dest.hash
@@ -116,4 +119,69 @@ area?.addEventListener('click', async event => {
 
 document.addEventListener('click', event => {
   if (event.target.closest('[data-remove]') && !confirm('确定移除这条内容？删除动态也会删除其下的评论。')) event.preventDefault()
+})
+
+
+function draftKey(form) {
+  return 'folio:comment:'+form.dataset.draft+':'+location.pathname
+}
+function saveDraft(form) {
+  const text=form.elements.content.value
+  const reply=form.elements.reply?.value
+  try {
+    if (text) sessionStorage.setItem(draftKey(form),JSON.stringify({text,reply}))
+    else sessionStorage.removeItem(draftKey(form))
+  } catch {}
+}
+function clearDraft(form) {
+  form.elements.content.value=''
+  saveDraft(form)
+}
+for (const form of document.querySelectorAll('form[data-draft]')) {
+  const field=form.elements.content
+  field.addEventListener('input',()=>saveDraft(form))
+  let draft
+  try { draft=JSON.parse(sessionStorage.getItem(draftKey(form))) } catch {}
+  if (draft?.text) {
+    field.value=draft.text
+    if (form===composer && /^[1-9]\d*$/.test(draft.reply)) {
+      const link=area.querySelector('.reply[data-id="'+draft.reply+'"]')
+      if (link) startReply(link)
+      else addEventListener('DOMContentLoaded',()=>notifyUser('已恢复草稿，请重新选择回复对象。'))
+    }
+  }
+  const tray=document.createElement('details')
+  tray.className='emoji'
+  const title=document.createElement('summary')
+  title.textContent='表情'
+  tray.append(title)
+  for (const char of ['🙂','😄','👏','👍','🌿','🌸','☕','❤️']){
+    const btn=document.createElement('button')
+    btn.type='button'
+    btn.textContent=char
+    btn.onclick=()=>{
+      if (field.value.length-field.selectionEnd+field.selectionStart+char.length>field.maxLength) return
+      field.setRangeText(char,field.selectionStart,field.selectionEnd,'end')
+      field.focus()
+      saveDraft(form)
+    }
+    tray.append(btn)
+  }
+  field.after(tray)
+}
+document.querySelector('#note-reply')?.addEventListener('submit',async e=>{
+  e.preventDefault()
+  const form=e.currentTarget
+  const button=form.querySelector('[value=reply]')
+  const data=new FormData(form)
+  data.set('action','reply')
+  button.disabled=true
+  try {
+    const result=await submitData(location.pathname,data)
+    clearDraft(form)
+    location.assign(result.location)
+  } catch (err) {
+    notifyUser(err.message)
+    button.disabled=false
+  }
 })

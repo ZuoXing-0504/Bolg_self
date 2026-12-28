@@ -58,6 +58,16 @@ def clean_name(raw):
     return name
 
 
+def login_destination():
+    target = request.args.get("next","")
+    path = target.partition("?")[0]
+    if len(target)<=2048 and re.fullmatch(
+            r"/(?:archive|square|guestbook|about|submit|post/[0-9]+|notes/[0-9]+|people/[0-9]+(?:/following|/followers)?)?", path):
+        if target.isprintable():
+            return target
+    return "/me"
+
+
 def return_url():
     pid = request.values.get("post", type=int)
     return f"/post/{pid}#comments" if pid and pid > 0 else "/guestbook#comments"
@@ -100,7 +110,7 @@ def signin():
                 session.update(member=member["id"], member_version=member["version"])
                 if "post" in request.args:
                     return redirect(return_url())
-                return redirect("/me")
+                return redirect(login_destination())
             error = "账号或密码有误。"
         if not signup:
             name = raw
@@ -163,8 +173,8 @@ def profile():
         AND (c.member_id=%s OR (c.blogger=true AND %s=1)) ORDER BY c.id DESC LIMIT 21 OFFSET %s""",
                 g.member["id"] if g.member else None, int(g.editor),(mine_page-1)*20)
     profile = one("SELECT bio FROM profiles WHERE member_id=%s",g.member["id"]) if g.member else None
-    favorites = rows("""SELECT p.id,p.title FROM posts p JOIN favorites f ON p.id=f.post_id
-        WHERE f.member_id=%s AND p.published=true ORDER BY p.id DESC""",g.member["id"]) if g.member else []
+    favorites = rows("""SELECT p.id,p.title,f.folder FROM posts p JOIN favorites f ON p.id=f.post_id
+        WHERE f.member_id=%s AND p.published=true ORDER BY f.folder,p.id DESC""",g.member["id"]) if g.member else []
     return render_template("profile.html", mine=mine[:20],more_mine=len(mine)>20,mine_page=mine_page,
                            messages=messages[:20], more=len(messages)>20,page=page,kind=kind,
                            profile=profile,favorites=favorites)

@@ -99,3 +99,19 @@ pre.folded{max-height:21em}
 .pick-file{display:flex;align-items:center;gap:8px;margin:0}
 .pick-file input{width:auto;margin:0}
 #crop-sheet canvas{width:100%;margin:8px auto}
+
+
+.check-line,.folder-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.check-line{min-height:44px;cursor:pointer}
+.check-line input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.folder-line input{flex:1 1 130px;min-width:0;margin:0}
+.folder-line button{padding:8px 10px;font-size:14px}
+.folder-line{margin:12px 0}
+.note-photo,.profile-cover{display:block;border-radius:12px;background:var(--muted);margin:16px 0}
+.note-photo{max-width:100%;max-height:65vh;object-fit:contain}
+.profile-cover{width:100%;aspect-ratio:16/5;object-fit:cover}
+.note-box summary,.emoji summary{cursor:pointer;font-size:14px;color:var(--soft);padding:8px 0}
+.emoji button{width:44px;height:44px;padding:0;background:none;font-size:20px}
+.emoji button:hover{background:var(--muted)}
+.unread{color:var(--accent);font-size:15px}
+.settings summary,.settings .record>a{overflow-wrap:anywhere}

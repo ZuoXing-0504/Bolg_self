@@ -13,11 +13,24 @@
 <label>昵称<input name="name" maxlength="18" required value="{{ g.member.name }}"></label>
 <label>简介<textarea name="bio" maxlength="180">{{ profile.bio if profile else '' }}</textarea></label>
 <label>头像<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label>
+<label>主页背景图<input type="file" name="background" accept="image/jpeg,image/png,image/webp"></label>
+<small>背景图会居中裁剪。单张最多 4 MiB，头像和背景合计请小于 5 MiB。</small>
+<label class="check-line"><input type="checkbox" name="remove_cover">移除原背景图</label>
 <button>保存资料</button></form></details>
-<h2>我的收藏</h2>
-{% for p in favorites %}<a class="row" href="/post/{{ p.id }}">{{ p.title }}</a>{% else %}<p class="quiet">还没有收藏文章。</p>{% endfor %}
+<h2 id="favorites">我的收藏</h2>
+<datalist id="folders">{% for folder in favorites|map(attribute='folder')|unique if folder %}<option value="{{ folder }}"></option>{% endfor %}</datalist>
+{% for folder,items in favorites|groupby('folder',case_sensitive=true) %}
+<details class="settings" open><summary>{{ folder or '未分类' }} · {{ items|length }}</summary>
+{% for p in items %}<div class="record">
+<a href="/post/{{ p.id }}">{{ p.title }} ↗</a>
+<form class="folder-line" method="post" action="/favorite/{{ p.id }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="folder" list="folders" maxlength="24" value="{{ p.folder }}" aria-label="收藏分类" placeholder="输入分类或留空">
+<button class="ghost" name="action" value="move">保存分类</button>
+<button class="ghost" name="action" value="remove">取消收藏</button></form>
+</div>{% endfor %}</details>{% else %}<p class="quiet">还没有收藏文章。</p>{% endfor %}
 {% endif %}
-<h2 id="messages">消息中心</h2>
+<h2 id="messages">消息中心{% if g.unread %} <small class="unread">{{ g.unread }} 条未读</small>{% endif %}</h2>
 <div class="categories">{% for k,label in [('all','全部'),('reply','回复'),('alert','动态与通知')] %}
 <a class="{{ 'on' if k==kind }}" href="?kind={{ k }}#messages">{{ label }}</a>{% endfor %}</div>
 {% macro read(items,label) %}

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ person.name }} · {{ site.name }}{% endblock %}
 {% block main %}<main class="page">
+{% if person.has_cover %}<img class="profile-cover" src="/people/{{ person.id }}/cover.jpg" alt="">{% endif %}
 {% if person.has_avatar %}<img width="88" height="88" class="portrait" src="/avatars/{{ person.id }}" alt="头像">{% endif %}
-<h1>{{ person.name }}</h1><div class="actions"><a href="/people/{{ person.id }}/following">关注列表</a><a href="/people/{{ person.id }}/followers">粉丝列表</a></div><p>{{ person.bio or '' }}</p>
+<h1>{{ person.name }}</h1><div class="actions"><span>文章 {{ person.articles }}</span><span>评论与留言 {{ person.comments }}</span><a href="/people/{{ person.id }}/following">关注 {{ person.following }}</a><a href="/people/{{ person.id }}/followers">粉丝 {{ person.followers }}</a></div><p>{{ person.bio or '' }}</p>
 {% if g.member and g.member.id!=person.id %}
 <form action="/people/{{ person.id }}/follow" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="action" value="{{ 'unfollow' if following else 'follow' }}">{{ '取消关注' if following else '关注' }}</button></form>{% endif %}
 {% if updates %}<h2>近期动态</h2>{% for e in updates %}<div class="record">{% if e.post_id %}<a class="back" href="/post/{{ e.post_id }}">{{ e.title }}</a>{% else %}<a href="/notes/{{ e.id }}"><p>{{ e.content }}</p></a>{% endif %}</div>{% endfor %}{% endif %}

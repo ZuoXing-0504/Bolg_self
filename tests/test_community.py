@@ -210,3 +210,44 @@ class CommunityTests(DatabaseTest):
         self.post(self.admin,"/studio/restore/5")
         self.assertEqual(release_due(self.db,"2100-01-01T00:00:00+08:00"),0)
         self.assertNotIn("排期",self.guest.get("/").text)
+
+
+    def test_note_photos(self):
+        from io import BytesIO
+        url = "/notes/1/photo.jpg"
+        self.post(self.member,"/submit",kind="note",content="山景",photo=(BytesIO(b"invalid"),"x.jpg"))
+        self.assertNotIn("山景",self.member.get("/submit").text)
+        self.post(self.member,"/submit",kind="note",content="山景",
+                  photo=(BytesIO(Path("static/lake.webp").read_bytes()),"lake.webp"))
+        self.assertIn(url,self.admin.get("/admin/entries").text)
+        self.assertIn(url,self.member.get("/submit").text)
+        self.assertEqual(self.guest.get(url).status_code,404)
+        self.assertEqual(self.admin.get(url).mimetype,"image/jpeg")
+        self.post(self.admin,"/admin/entries",action="accept",id=1)
+        self.assertIn(url,self.guest.get("/square").text)
+        self.assertIn(url,self.guest.get("/notes/1").text)
+        self.assertEqual(self.guest.get(url).mimetype,"image/jpeg")
+        self.post(self.admin,"/admin/entries",action="reject",id=1)
+        self.assertEqual(self.guest.get(url).status_code,404)
+        self.post(self.member,"/mine/note/1",action="delete")
+        self.assertEqual(self.admin.get(url).status_code,404)
+
+    def test_member_profile_and_folders(self):
+        from io import BytesIO
+        self.post(self.member,"/me/profile",name="枫",bio="",
+                  background=(BytesIO(Path("static/lake.webp").read_bytes()),"lake.webp"))
+        self.assertIn("/people/1/cover.jpg",self.guest.get("/people/1").text)
+        self.assertEqual(self.guest.get("/people/1/cover.jpg").mimetype,"image/jpeg")
+        self.post(self.member,"/me/profile",name="枫",bio="",remove_cover="on")
+        self.assertEqual(self.guest.get("/people/1/cover.jpg").status_code,404)
+        self.post(self.member,"/favorite/1")
+        self.post(self.member,"/favorite/1",action="move",folder="风景")
+        self.assertIn("风景 · 1",self.member.get("/me").text)
+        self.post(self.member,"/favorite/1",action="remove")
+        self.assertNotIn("风景 · 1",self.member.get("/me").text)
+
+    def test_login_destination(self):
+        for dest,expected in [("/square?page=2","/square?page=2"),("/notes/3","/notes/3"),
+                              ("//example.org","/me"),("/admin","/me")]:
+            response=self.post(self.app.test_client(),"/signin?next="+dest,name="枫",password=self.pwd)
+            self.assertEqual(response.location,expected)

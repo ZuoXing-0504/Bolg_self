@@ -1,7 +1,6 @@
 """Member profiles, favorites and email password recovery."""
-from io import BytesIO
+from member_images import picture
 from sqlalchemy.exc import IntegrityError
-from PIL import Image, ImageOps
 from flask import Response, abort, flash, g, redirect, render_template, request
 from community import social, clean_name, one, rows
 import mail_signup
@@ -9,7 +8,15 @@ import mail_signup
 
 @social.get("/people/<int:uid>")
 def person(uid):
-    user = one("""SELECT m.id,m.name,p.bio,p.avatar IS NOT NULL AS has_avatar FROM members m
+    user = one("""SELECT m.id,m.name,p.bio,p.avatar IS NOT NULL AS has_avatar,
+        EXISTS(SELECT 1 FROM profile_covers WHERE member_id=m.id) AS has_cover,
+        (SELECT count(*) FROM entries e JOIN posts t ON t.id=e.post_id
+            WHERE e.member_id=m.id AND e.state='live' AND t.published) AS articles,
+        (SELECT count(*) FROM visible_comments WHERE member_id=m.id) AS comments,
+        (SELECT count(*) FROM follows f JOIN members u ON u.id=f.author
+            WHERE f.follower=m.id AND NOT u.disabled) AS following,
+        (SELECT count(*) FROM follows f JOIN members u ON u.id=f.follower
+            WHERE f.author=m.id AND NOT u.disabled) AS followers FROM members m
         LEFT JOIN profiles p ON p.member_id=m.id WHERE m.id=%s AND disabled=false""",uid)
     if not user:
         abort(404)
@@ -19,6 +26,15 @@ def person(uid):
         WHERE e.member_id=%s AND e.state='live' AND (e.post_id IS NULL OR p.published=true)
         ORDER BY e.id DESC LIMIT 20""",uid)
     return render_template("person.html",person=user,comments=comments,following=following,updates=updates)
+
+
+@social.get("/people/<int:uid>/cover.jpg")
+def profile_cover(uid):
+    row = one("""SELECT photo FROM profile_covers c JOIN members m ON m.id=c.member_id
+                 WHERE m.id=%s AND NOT m.disabled""",uid)
+    if not row:
+        abort(404)
+    return Response(row[0],mimetype="image/jpeg")
 
 
 @social.get("/avatars/<int:uid>")
@@ -39,19 +55,12 @@ def update_profile():
     if not nickname or len(bio)>180:
         flash("请检查昵称与个人简介。")
         return redirect("/me")
-    file = request.files.get("avatar")
-    image = None
-    if file:
-        try:
-            with Image.open(file,formats=["JPEG","PNG","WEBP"]) as im:
-                if im.width * im.height > 12000000:
-                    raise ValueError()
-                out = BytesIO()
-                ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"),(192,192)).save(out,"JPEG",quality=87)
-                image = out.getvalue()
-        except (ValueError,OSError,Image.DecompressionBombError):
-            flash("请选择不超过 1200 万像素的 JPG、PNG 或 WebP 头像。")
-            return redirect("/me")
+    try:
+        image = picture(request.files.get("avatar"), (192,192), crop=True)
+        cover = picture(request.files.get("background"), (1280,400), crop=True)
+    except ValueError as err:
+        flash(str(err))
+        return redirect("/me")
     try:
         with g.db:
             g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
@@ -59,6 +68,11 @@ def update_profile():
             g.db.execute("""INSERT INTO profiles(member_id,bio,avatar) VALUES(%s,%s,%s)
                 ON CONFLICT(member_id) DO UPDATE SET bio=excluded.bio,
                 avatar=coalesce(excluded.avatar,profiles.avatar)""",(uid,bio,image))
+            if cover:
+                g.db.execute("""INSERT INTO profile_covers(member_id,photo) VALUES(%s,%s)
+                    ON CONFLICT(member_id) DO UPDATE SET photo=excluded.photo""",(uid,cover))
+            elif request.form.get("remove_cover"):
+                g.db.execute("DELETE FROM profile_covers WHERE member_id=%s",(uid,))
         flash("资料已更新。")
     except IntegrityError:
         flash("昵称已被使用。")
@@ -73,9 +87,26 @@ def favorite(pid):
         abort(404)
     pair = (g.member["id"],pid)
     with g.db:
-        if not g.db.execute("DELETE FROM favorites WHERE member_id=%s AND post_id=%s",pair).rowcount:
-            g.db.execute("INSERT INTO favorites VALUES(%s,%s)",pair)
-    return redirect(f"/post/{pid}")
+        g.db.lock()
+        action = request.form.get("action","toggle")
+        if action == "move":
+            folder = request.form.get("folder","").strip()
+            if len(folder)>24:
+                abort(400)
+            if not g.db.execute("UPDATE favorites SET folder=%s WHERE member_id=%s AND post_id=%s",
+                                (folder,*pair)).rowcount:
+                abort(404)
+            flash("已更新收藏分类。")
+        elif action in {"toggle","remove"}:
+            removed = g.db.execute("DELETE FROM favorites WHERE member_id=%s AND post_id=%s",pair).rowcount
+            if removed or action=="remove":
+                flash("已取消收藏。")
+            else:
+                g.db.execute("INSERT INTO favorites(member_id,post_id) VALUES(%s,%s)",pair)
+                flash("已收藏，可在个人中心分类。")
+        else:
+            abort(400)
+    return redirect(f"/post/{pid}" if action=="toggle" else "/me#favorites")
 
 
 @social.route("/recover", methods=["GET","POST"])

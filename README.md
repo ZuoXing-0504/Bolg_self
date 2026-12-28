@@ -72,3 +72,12 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
     docker compose exec -T blog-scheduler python verify_restore.py restore_check
 
 生产服务器的 .env 用 COMPOSE_FILE=compose.yaml:compose.prod.yaml 固定生产配置。开发环境保留单独的 compose.yaml。
+
+## V4.0 使用说明
+
+- 管理员从 /admin 登录，页脚保留 RSS 订阅入口。写作台按 Ctrl + S 保存独立自动稿，发布和更新需要手动提交。
+- 首页个人链接读取“关于”正文开头带有“首页”标题的 Markdown 链接，例如 [主页](https://example.org "首页")。
+- 阅读进度保存在当前浏览器，未发出的评论按账号和页面在当前标签页暂存。成功发送后清除暂存。
+- 会员在个人中心管理收藏分类和公开主页背景。把分类名清空再保存可以移回未分类。背景图公开展示，居中裁剪。
+- 在广场发布文字动态时可添加一张 JPG、PNG 或 WebP 图片，单张最多 4 MiB、1200 万像素。图片动态先在 /admin/entries 审核，每个账号最多同时有 10 条待审图片动态。
+- 从 V3.5 升级需要构建包含新版依赖的镜像。启动 Web 服务时 Alembic 会依次应用 390 和 400。更新任务容器后通过 docker compose exec -T blog-scheduler python blog.py backup 生成完整备份。

@@ -21,5 +21,5 @@
 <button>{{ '重设密码' if reset else '注册并登录' if signup else '登录' }}</button></form>
 {% endif %}
 {% if not signup %}<a class="back" href="/recover">忘记密码？</a>{% endif %}
-<p>{{ '已有账号？' if signup else '还没有账号？' }} <a class="back" href="{{ '/signin' if signup else '/register' }}{% if 'post' in request.args %}?post={{ request.args.get('post',0)|int }}{% endif %}">{{ '去登录' if signup else '注册账号' }}</a></p>
+<p>{{ '已有账号？' if signup else '还没有账号？' }} <a class="back" href="{{ '/signin' if signup else '/register' }}{% if 'post' in request.args %}?post={{ request.args.get('post',0)|int }}{% elif request.args.get('next') %}?next={{ request.args['next']|urlencode }}{% endif %}">{{ '去登录' if signup else '注册账号' }}</a></p>
 </section></main>{% endblock %}
