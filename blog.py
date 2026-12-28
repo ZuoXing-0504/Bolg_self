@@ -103,7 +103,7 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
             g.signed_in = bool(g.account and session.get("version") == g.account["version"])
             g.editor = g.signed_in and not g.account["initial"]
             if request.blueprint != "social" and request.endpoint not in {
-                    None, "health", "home", "archive", "about", "article", "image", "login", "admin", "robots", "sitemap", "feed"}:
+                    None, "health", "share_qr", "home", "archive", "about", "article", "image", "login", "admin", "robots", "sitemap", "feed"}:
                 if not g.signed_in:
                     if request.method == "POST":
                         abort(403)
@@ -205,6 +205,16 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
                                author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=%s",pid),
                                discussion=discussion, favorite=g.get("member") and
                                community.one("SELECT 1 FROM favorites WHERE member_id=%s AND post_id=%s",g.member["id"],pid))
+
+    @app.get("/post/<int:pid>/qr.png")
+    def share_qr(pid):
+        import io
+        import qrcode
+        if not community.one("SELECT 1 FROM posts WHERE id=%s AND published",pid):
+            abort(404)
+        data=io.BytesIO()
+        qrcode.make(url_for("article",pid=pid,_external=True)).save(data,format="PNG")
+        return Response(data.getvalue(),mimetype="image/png")
 
     @app.get("/media/<key>")
     def image(key):

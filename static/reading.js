@@ -55,31 +55,108 @@ if (readingArea) {
   window.addEventListener('scroll',updateReading,{passive:true})
   window.addEventListener('resize',updateReading)
   const zoom = document.getElementById('zoom')
-  zoom.onclick = () => zoom.close()
-  for (const image of readingArea.querySelectorAll('img')) {
-    if (image.closest('a')) continue
-    image.tabIndex = 0
-    image.setAttribute('role','button')
-    image.setAttribute('aria-label', '放大图片 ' + image.alt)
-    image.onclick = () => {
-      const big = zoom.querySelector('img')
-      big.src = image.currentSrc || image.src
-      big.alt = image.alt
-      zoom.showModal()
+  const photos=[...readingArea.querySelectorAll('img')].filter(img=>!img.closest('a'))
+  let current=0
+  const big=zoom.querySelector('img')
+  const magnify=zoom.querySelector('[data-photo=zoom]')
+  function show(n) {
+    current=(n+photos.length)%photos.length
+    const img=photos[current]
+    big.src=img.currentSrc || img.src
+    big.alt=img.alt
+    zoom.querySelector('a').href=big.src
+    magnify.textContent='放大'
+    big.classList.remove('full')
+    if (!zoom.open) zoom.showModal()
+  }
+  for (const [i,img] of photos.entries()){
+    img.tabIndex=0
+    img.setAttribute('role','button')
+    img.setAttribute('aria-label','放大图片 '+(img.alt || i+1))
+    img.onclick=()=>show(i)
+    img.onkeydown=e=>{ if(['Enter',' '].includes(e.key)){e.preventDefault();show(i)} }
+  }
+  for(const btn of zoom.querySelectorAll('[data-photo]')){
+    const action=btn.dataset.photo
+    if(Number(action) && photos.length<2) btn.hidden=true
+    btn.onclick=()=>{
+      if(action==='close') zoom.close()
+      else if(action==='zoom') btn.textContent=big.classList.toggle('full')?'缩小':'放大'
+      else show(current+Number(action))
     }
-    image.onkeydown = e => {
-      if (['Enter',' '].includes(e.key)) { e.preventDefault(); image.click() }
+  }
+  big.onclick=()=>magnify.click()
+  zoom.onkeydown=e=>{
+    if(e.key==='ArrowLeft') show(current-1)
+    if(e.key==='ArrowRight') show(current+1)
+  }
+  document.querySelector('#share')?.addEventListener('click',()=>{
+    const sheet=document.querySelector('#share-sheet')
+    const qr=sheet.querySelector('img')
+    qr.src=qr.dataset.src
+    sheet.showModal()
+  })
+  const focus=document.querySelector('#focus-mode')
+  focus.onclick=()=>{
+    const y=readingArea.getBoundingClientRect().top
+    const enabled=root.classList.toggle('immersed')
+    focus.textContent=enabled?'退出沉浸':'沉浸阅读'
+    focus.setAttribute('aria-pressed',String(enabled))
+    if(y<0) window.scrollBy(0,readingArea.getBoundingClientRect().top-y)
+  }
+  if(toc) toc.addEventListener('click',e=>{
+    if(e.target.closest('a')&&!wide.matches) toc.open=false
+  })
+  const resume=document.querySelector('#resume')
+  if(resume){
+    const key='position:'+location.pathname+':'+readingArea.dataset.version
+    const pos=Number(readOption(key,0))
+    if(pos>0 && pos<1 && !location.hash){
+      resume.hidden=false
+      resume.textContent='继续阅读 '+Math.round(pos*100)+'%'
+      resume.onclick=()=>{
+        const rect=readingArea.getBoundingClientRect()
+        window.scrollBy(0,rect.top+pos*rect.height)
+        resume.hidden=true
+      }
     }
+    let tick
+    function remember(){
+      const rect=readingArea.getBoundingClientRect()
+      if(rect.bottom<=innerHeight+5) saveOption(key,0)
+      else if(rect.top<0) saveOption(key,-rect.top/rect.height)
+    }
+    window.addEventListener('scroll',()=>{clearTimeout(tick);tick=setTimeout(remember,400)},{passive:true})
+    window.addEventListener('pagehide',remember)
   }
 }
 for (const pre of document.querySelectorAll('#reading pre')) {
-  const btn = document.createElement('button')
-  btn.textContent = '复制代码'
-  btn.className = 'copy-code'
-  pre.before(btn)
-  btn.onclick = async () => {
-    try { await navigator.clipboard.writeText(pre.innerText); btn.textContent = '已复制' }
-    catch { btn.textContent = '请手动复制' }
-    setTimeout(() => btn.textContent = '复制代码', 2000)
+  const code=pre.querySelector('code')
+  const source=pre.textContent
+  const toolbar=document.createElement('div')
+  toolbar.className='code-tools'
+  const name=document.createElement('span')
+  const lines=source.trimEnd().split('\n').length
+  name.textContent=(code?.className.replace('language-','') || 'text')+' · '+lines+' 行'
+  const gutter=document.createElement('span')
+  gutter.className='numbers'
+  gutter.setAttribute('aria-hidden','true')
+  gutter.textContent=Array.from({length:lines},(_,i)=>i+1).join('\n')
+  pre.prepend(gutter)
+  const btn=document.createElement('button')
+  btn.textContent='复制代码'
+  btn.onclick=async()=>{
+    try {await navigator.clipboard.writeText(source);btn.textContent='已复制'}
+    catch {btn.textContent='请手动复制'}
+    setTimeout(()=>btn.textContent='复制代码',2000)
   }
+  toolbar.append(name,btn)
+  if(lines>16){
+    const expand=document.createElement('button')
+    expand.textContent='展开'
+    pre.classList.add('folded')
+    expand.onclick=()=>expand.textContent=pre.classList.toggle('folded')?'展开':'收起'
+    toolbar.append(expand)
+  }
+  pre.before(toolbar)
 }

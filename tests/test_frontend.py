@@ -23,3 +23,9 @@ class Frontend(DatabaseTest):
         self.assertFalse(social_links("[普通链接](https://example.com)"))
         self.assertNotIn('<img onerror=',self.client.get('/?q=<img onerror=x>').text)
         self.assertIn('RSS 订阅',self.client.get("/").text)
+
+
+    def test_sharing(self):
+        self.assertEqual(self.client.get("/post/1/qr.png").mimetype,"image/png")
+        self.assertEqual(self.client.get("/post/999999/qr.png").status_code,404)
+        self.assertIn("沉浸阅读",self.client.get("/post/1").text)

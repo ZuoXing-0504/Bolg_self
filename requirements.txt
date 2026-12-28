@@ -16,3 +16,5 @@ SQLAlchemy==2.0.59
 psycopg[binary]==3.3.11
 
 alembic==1.20.1
+
+qrcode==8.2

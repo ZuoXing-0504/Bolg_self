@@ -17,14 +17,23 @@
 <div class="reader-options"><label>字号<select id="size"><option value="small">小</option><option selected value="normal">标准</option><option value="large">大</option><option value="xl">特大</option></select></label>
 <label>字体<select id="typeface"><option value="sans">黑体</option><option value="serif">宋体</option></select></label>
 <label>主题<select id="palette"><option value="light">素白</option><option value="paper">暖纸</option><option value="dark">深色</option><option value="auto">跟随系统</option></select></label></div>
-{% if toc %}<details class="toc"><summary>文章目录 · {{ toc|length }}</summary>{% for anchor,label in toc %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}</details>{% endif %}
-<article id="reading">{{ html|safe }}</article>
-<dialog id="zoom" aria-label="查看大图"><button aria-label="关闭大图">×</button><img alt=""></dialog>
+<div class="read-tools"><button id="focus-mode" class="ghost" aria-pressed="false">沉浸阅读</button>
+{% if post and post.published %}<button id="share" class="ghost">分享</button>
+<button id="resume" class="ghost" hidden>继续阅读</button>
+<dialog class="sheet" id="share-sheet"><form method="dialog"><button class="ghost">关闭</button></form>
+<h2>分享文章</h2><img width="190" height="190" alt="文章二维码" data-src="/post/{{ post.id }}/qr.png">
+<input readonly aria-label="文章链接" value="{{ request.base_url }}"><button data-copy-link>复制链接</button></dialog>
+{% if post.updated_at[:10]!=(post.published_at or post.created)[:10] %}<small>更新于 {{ post.updated_at[:10] }}</small>{% endif %}{% endif %}</div>
+{% if toc|default([])|length>1 %}<details class="toc"><summary>文章目录 · {{ toc|length }}</summary>{% for anchor,label in toc %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}</details>{% endif %}
+<article id="reading" data-version="{{ post.updated_at if post else 0 }}">{{ html|safe }}</article>
+<dialog id="zoom" aria-label="查看大图"><div class="photo-frame"><img alt=""></div><div class="photo-tools">
+<button data-photo="-1">上一张</button><button data-photo="zoom">放大</button><button data-photo="1">下一张</button>
+<a download>下载</a><button data-photo="close">关闭</button></div></dialog>
 <a href="#top" class="to-top" aria-label="返回顶部" hidden>↑</a>
-{% if post and post.published %}
+<section id="after-text">{% if post and post.published %}
 <div class="next-reads">{% if older %}<a href="/post/{{ older.id }}"><small>上一篇</small>{{ older.title }}</a>{% endif %}
 {% if newer %}<a href="/post/{{ newer.id }}"><small>下一篇</small>{{ newer.title }}</a>{% endif %}</div>
 {% if related %}<h2>同类文章</h2>{% for p in related %}<a class="row" href="/post/{{ p.id }}">{{ p.title }} ↗</a>{% endfor %}{% endif %}{% endif %}
 {% if discussion %}{% include "comments.html" %}{% endif %}
-</main>
+</section></main>
 {% endblock %}
