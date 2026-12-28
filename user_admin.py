@@ -56,7 +56,11 @@ def detail(uid):
         FROM comments c LEFT JOIN posts p ON c.post_id=p.id
         LEFT JOIN visible_comments v ON v.id=c.id WHERE c.member_id=%s
         ORDER BY c.id DESC LIMIT %s OFFSET %s""", (uid,PAGE_SIZE,offset)).fetchall()
+    from penalties import history
+    actor = f"m{uid}"
+    strikes = g.db.execute("SELECT count(*) FROM violations WHERE actor=%s AND revoked IS NULL",(actor,)).fetchone()[0]
     return render_template("user_detail.html", member=member, comments=comments,
+                           restrictions=history(actor),actor=actor,strikes=strikes,
                            total=total, page=page, pages=pages)
 
 

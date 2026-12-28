@@ -7,6 +7,7 @@ import time
 import publish_due
 import snapshots
 import storage
+import penalties
 
 def main():
     pool = storage.engine()
@@ -14,6 +15,8 @@ def main():
         now = datetime.now(snapshots.ZONE)
         try:
             count = publish_due.run(pool)
+            if now.minute==20:
+                penalties.cleanup(pool)
             if count:
                 print("Published", count)
             Path("/tmp/scheduler-ok").touch()

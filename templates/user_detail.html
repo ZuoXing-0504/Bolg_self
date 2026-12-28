@@ -22,6 +22,8 @@
 <button name="action" value="disable">确认停用</button></details>
 {% endif %}
 </form>
+<details class="settings"><summary>禁言管理 · 已确认违规 {{ strikes }} 次{% if restrictions|selectattr("active")|list %} · 禁言中{% endif %}</summary>
+<a class="back" href="/admin/safety/events?actor={{ actor }}">查看违规记录 ↗</a>{% include 'mute.html' %}</details>
 <div class="split"><h2>发言记录 <small>{{ total }}</small></h2><a href="/admin/comments">评论管理 ↗</a></div>
 {% for c in comments %}
 <div class="record">

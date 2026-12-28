@@ -65,3 +65,21 @@ class Safety(DatabaseTest):
         self.post(self.admin,url,action="rollback",id=1)
         self.assertNotIn("示例导入",self.admin.get(self.base+"/export").text)
         self.assertEqual(self.admin.get(self.base+"/scan").status_code,200)
+
+
+    def test_penalties(self):
+        self.active()
+        path = self.base+"/events"
+        self.post(self.admin,path,action="limits",limits="1:10")
+        self.post(self.user,"/submit",kind="note",content="刷单返利 垫付佣金")
+        self.assertIn("会员 #1",self.admin.get(path).text)
+        self.post(self.admin,path,action="review",id=1,verdict="违规")
+        self.post(self.admin,path,action="review",id=2,verdict="违规")
+        with self.pool.connect() as db:
+            self.assertEqual(db.exec_driver_sql("SELECT count(*) FROM violations").scalar(),1)
+        self.assertEqual(self.post(self.user,"/submit",kind="note",content="正常").status_code,422)
+        self.post(self.admin,path,action="review",id=2,verdict="误判")
+        self.assertEqual(self.post(self.user,"/submit",kind="note",content="正常").status_code,302)
+        for i in range(7):
+            result = self.post(self.guest,"/comments",post=0,nickname="小明",content="发言"+str(i))
+        self.assertEqual(result.status_code,422)

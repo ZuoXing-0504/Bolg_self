@@ -1,6 +1,8 @@
 """Public text only. No passwords, email fields, verification codes or private drafts."""
 import re
 from lexicon import normalize, compact, Engine, PATTERNS
+import penalties
+import secrets
 from threading import Lock
 from flask import Blueprint, g, request, abort, render_template, flash, redirect, current_app
 from community import one, rows, identity, social
@@ -78,7 +80,11 @@ def inspect_text():
     if any(len(v)>50121 or "\x00" in v for _,v in values):
         abort(400)
     settings,matcher = engine()
-    actor = identity()
+    actor = penalties.alias(identity())
+    limited = penalties.throttle(actor,values,settings["observe"])
+    if limited:
+        return reject(limited)
+    batch = secrets.token_hex(12)
     g.filter_ids = []
     blocked = warn = False
     with g.db:
@@ -98,8 +104,8 @@ def inspect_text():
                     warn = True
             for rule in hits[:10]:
                 excerpt = redact(value)[:100]
-                event = one("""INSERT INTO filter_events(actor,scope,decision,rule_id,category,excerpt)
-                    VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",actor,scope,decision,rule["id"],rule["name"],excerpt)
+                event = one("""INSERT INTO filter_events(actor,scope,decision,rule_id,category,excerpt,batch)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",actor,scope,decision,rule["id"],rule["name"],excerpt,batch)
                 g.filter_ids.append(event[0])
     if request.path=="/register" and not settings["observe"] and g.filter_ids and not blocked:
         flash("昵称可能引起误解，建议调整。")
@@ -329,3 +335,5 @@ def scan():
         if hits:
             findings.append((item,hits[:10]))
     return render_template("scan.html",findings=findings,page=page,more=len(batch)>50,count=len(batch[:50]))
+
+panel.add_url_rule("/events","events",penalties.events,methods=["GET","POST"])

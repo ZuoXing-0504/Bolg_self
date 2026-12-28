@@ -1,0 +1,5 @@
+{% from 'filter_fields.html' import token with context %}
+<form method="post" class="actions" action="/admin/safety/events">{{ token() }}<input type="hidden" name="actor" value="{{ actor }}">
+<label>禁言时长（分钟）<input type="number" name="minutes" value="10" min="1" max="43200" required></label>
+<button name="action" value="mute">手动禁言</button><button class="ghost" name="action" value="release" formnovalidate>解除禁言</button></form>
+{% for r in restrictions %}<p class="quiet">{{ r.stamp[:16]|replace('T',' ') }} · {{ '已解除' if r.revoked else '禁言中' if r.active else '已到期' }} · 截止 {{ r.until_at[:16]|replace('T',' ') }}</p>{% endfor %}

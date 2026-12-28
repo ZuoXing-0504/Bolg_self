@@ -1,0 +1,16 @@
+{% extends "safety_base.html" %}
+{% from 'filter_fields.html' import token with context %}
+{% block safety %}
+<details class="settings"><summary>处罚设置</summary>
+<p>仅统计 24 小时内经管理员确认的违规。同次发言只计一次。观察期间不自动禁言。每组填写次数和禁言分钟数，用英文逗号分隔。</p>
+<form class="actions" method="post">{{ token() }}<input name="limits" value="{{ config.limits }}" required><button name="action" value="limits">保存</button></form></details>
+<div class="categories">{% for k in ['','观察','拦截','提醒','审核','违规','误判'] %}<a href="?show={{ k }}&actor={{ actor|urlencode }}" class="{{ 'on' if k==choice }}">{{ k or '全部' }}</a>{% endfor %}</div>
+{% if actor %}<a href="/admin/safety/events">清除用户筛选</a>{% include 'mute.html' %}{% endif %}
+{% for e in items %}<section class="record">
+<small>{{ e.stamp[:16]|replace('T',' ') }} · {{ scopes[e.scope] }} · {{ e.category }} · {{ e.decision }} · {{ e.verdict or '未复核' }}</small>
+<p><a class="back" href="?actor={{ e.actor }}">{{ ('游客 '+e.actor[1:9]) if e.actor.startswith('v') else '会员 #'+e.actor[1:] }}</a>　命中 <mark>{{ e.term or '已删规则' }}</mark></p>
+<p>{{ e.excerpt }}</p>
+<form method="post" class="actions">{{ token() }}<input type="hidden" name="id" value="{{ e.id }}"><input type="hidden" name="action" value="review">
+<button name="verdict" value="违规">确认违规</button><button class="ghost" name="verdict" value="误判">标记误判</button></form>
+</section>{% else %}<p>暂无记录。</p>{% endfor %}
+<div class="pager">{% if page>1 %}<a href="?actor={{ actor|urlencode }}&show={{ choice|urlencode }}&page={{ page-1 }}">上一页</a>{% endif %}{% if more %}<a href="?actor={{ actor|urlencode }}&show={{ choice|urlencode }}&page={{ page+1 }}">下一页</a>{% endif %}</div>{% endblock %}

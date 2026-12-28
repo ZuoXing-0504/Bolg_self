@@ -38,3 +38,9 @@ for table in safety_tables.sorted_tables:
 from migrations.v430 import metadata as library_tables
 for table in library_tables.sorted_tables:
     table.to_metadata(metadata)
+
+from migrations.v440 import metadata as penalty_tables
+for table in penalty_tables.sorted_tables:
+    table.to_metadata(metadata)
+metadata.tables["filter_events"].append_column(sa.Column("batch",sa.Text))
+metadata.tables["filter_settings"].append_column(sa.Column("limits",sa.Text,nullable=False,server_default="3:10,5:60,8:1440"))

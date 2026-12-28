@@ -2,6 +2,6 @@
 {% block title %}内容安全 · {{ site.name }}{% endblock %}
 {% block content %}<main class="page safety">
 <div class="split"><h1>内容安全</h1><small>{{ '观察模式 · 仅记录新规则命中' if config.observe else '执行模式 · 规则已生效' }}</small></div>
-<div class="categories">{% for path,label in [('/admin/safety','敏感词库'),('/admin/safety/library','词库工具'),('/admin/safety/scan','历史扫描'),('/admin/safety/bios','简介审核')] %}
+<div class="categories">{% for path,label in [('/admin/safety','敏感词库'),('/admin/safety/library','词库工具'),('/admin/safety/scan','历史扫描'),('/admin/safety/bios','简介审核'),('/admin/safety/events','拦截与违规')] %}
 <a class="{{ 'on' if path==request.path }}" href="{{ path }}">{{ label }}</a>{% endfor %}</div>
 {% block safety %}{% endblock %}</main>{% endblock %}
