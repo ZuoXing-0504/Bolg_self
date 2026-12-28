@@ -34,3 +34,6 @@ server {
     }
     location / { proxy_pass http://folio; }
 }
+
+# Optional domain virtual hosts are installed after certificate validation.
+include /etc/folio-tls/domain-*.conf;

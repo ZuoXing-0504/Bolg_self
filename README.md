@@ -53,6 +53,8 @@ local 仅用于本机免登录编辑。生产模式使用 web。迁移由 Alembi
     systemctl start folio-cert.service
     systemctl enable --now folio-cert.timer
 
+生产环境保留 IP 入口，另用独立的域名证书。yunpanyu.art 和 www.yunpanyu.art 均指向该公网 IP。在已有的 IP 站点运行、域名已解析且容器已加载最新 site.template 后，运行 sudo /bin/sh /opt/folio/deploy/renew.sh domain 完成首次安装。域名证书覆盖两个主机名，HTTP 和 www 统一跳转到 https://yunpanyu.art 并保留路径和查询参数。域名配置保存在 certs/domain-yunpanyu.conf，更新路由和限流规则时请同步检查 deploy/nginx/site.template 与 deploy/nginx/yunpanyu.conf。
+
 定时器每日两次检查有效期。用 journalctl -u folio-cert.service 检查签发记录。数据卷 settings 保存 SMTP 和会话配置，单独保管 .env、acme、certs 和 settings。不要将这些目录打包进镜像或 Git。
 
 
