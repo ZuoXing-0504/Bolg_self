@@ -1,0 +1,22 @@
+{% extends "safety_base.html" %}
+{% from 'filter_fields.html' import token,field with context %}
+{% block safety %}
+<h2>规则测试</h2>
+<form method="post">{{ token() }}{{ field('scope','场景',scopes,request.form.get('scope','comment')) }}
+<textarea name="sample" rows="3" required maxlength="50121" placeholder="测试文字不会写入记录">{{ request.form.get('sample','') }}</textarea><button name="action" value="test">测试</button></form>
+{% if matches is defined %}{% for r in matches %}<p>{{ r.term }} · {{ r.name }} · {{ levels[r.level] }}</p>{% else %}<p>无命中</p>{% endfor %}{% endif %}
+<details class="settings"><summary>白名单</summary>
+<form method="post">{{ token() }}<label>词组或完整域名<input name="term" maxlength="100" required></label>
+{{ field('scope','场景',scopes,'all') }}
+<label class="check-line"><input type="checkbox" name="domain">仅匹配该网站域名</label>
+<label class="check-line"><input type="checkbox" name="override">已核对规则冲突，确认例外</label><button name="action" value="allow">添加</button></form>
+{% for w in allows %}<form class="actions" method="post">{{ token() }}{{ w.term }} · {{ scopes[w.scope] }}<input type="hidden" name="id" value="{{ w.id }}"><button name="action" value="remove" class="ghost">移除</button></form>{% endfor %}</details>
+<details class="settings" {{ 'open' if preview is defined }}><summary>导入与导出</summary>
+<p>UTF-8 TXT 每行一个词，默认全站审核。CSV 可用导出的五列格式。每次最多 750 KB、1 万行。<a class="back" href="/admin/safety/export">导出规则 CSV</a></p>
+<form method="post" enctype="multipart/form-data">{{ token() }}<input type="file" required name="file" accept=".txt,.csv"><label>默认分类<select name="category">{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id==15 }}>{{ c.name }}</option>{% endfor %}</select></label><button name="action" value="preview">预览导入</button></form>
+{% if preview is defined %}<p>去重后新增 {{ preview|length }} 条，以下预览前 20 条。</p>
+{% for t,k,s,l,c in preview[:20] %}<p>{{ t }} · {{ kinds[k] }} · {{ scopes[s] }} · {{ levels[l] }}</p>{% endfor %}
+{% if preview %}<form method="post">{{ token() }}<textarea hidden name="raw">{{ raw }}</textarea><input type="hidden" name="category" value="{{ request.form.category }}"><button name="action" value="import">确认导入</button></form>{% endif %}{% endif %}</details>
+<details class="settings"><summary>恢复规则版本</summary><p>覆盖当前规则，保留分类和白名单。操作前建议导出。</p>
+{% for v in versions %}<form class="actions" method="post">{{ token() }}<input type="hidden" name="id" value="{{ v.id }}">#{{ v.id }} {{ v.stamp[:19] }}<button class="ghost" name="action" value="rollback">恢复此版本</button></form>{% endfor %}</details>
+{% endblock %}

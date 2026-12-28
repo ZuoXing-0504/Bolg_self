@@ -1,6 +1,5 @@
 {% extends "safety_base.html" %}
-{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
-{% macro field(name,label,opts,selected) %}<label>{{ label }}<select name="{{ name }}">{% for k,v in opts.items() %}<option value="{{ k }}" {{ 'selected' if k==selected }}>{{ v }}</option>{% endfor %}</select></label>{% endmacro %}
+{% from 'filter_fields.html' import token,field with context %}
 {% macro rule(r=none) %}<form method="post" class="guard-grid">{{ token() }}
 {% if r %}<input type="hidden" name="id" value="{{ r.id }}">{% endif %}
 <label>规则内容<input name="term" required maxlength="100" value="{{ r.term if r else '' }}"></label>
@@ -13,7 +12,7 @@
 <form method="post" class="actions">{{ token() }}<input type="hidden" name="mode" value="{{ 'active' if config.observe else 'observe' }}"><button name="action" value="observe">{{ '切换为执行模式' if config.observe else '切换为观察模式' }}</button></form>
 <div class="actions">{% for c in categories %}<form method="post">{{ token() }}<input name="id" type="hidden" value="{{ c.id }}"><button class="ghost" name="action" value="toggle">{{ c.name }} · {{ '停用' if c.enabled else '启用' }}</button></form>{% endfor %}</div>
 <form method="post" class="actions">{{ token() }}<input name="name" placeholder="分类名称" maxlength="30" required><button name="action" value="category">新增分类</button></form></details>
-<details class="settings"><summary>新增规则</summary>{{ rule() }}</details>
+<details class="settings"><summary>新增规则</summary><p>组合词用 + 分隔。预设正则可填手机号、邮箱、身份证号、外链或重复字符。谐音匹配最多送审。</p>{{ rule() }}</details>
 <form class="actions"><input name="q" type="search" placeholder="规则或分类" value="{{ q }}"><button>搜索</button></form>
 <form class="actions" method="post" id="batch-rules">{{ token() }}<button class="ghost" name="action" value="on">启用选中</button><button class="ghost" name="action" value="off">停用选中</button><button class="ghost" name="action" value="delete" data-remove>删除选中</button></form>
 {% for r in rules %}<section class="record"><label class="check-line"><input form="batch-rules" type="checkbox" name="ids" value="{{ r.id }}"><strong>{{ r.term }}</strong></label>

@@ -47,3 +47,21 @@ class Safety(DatabaseTest):
         self.post(self.user,"/comments",post=0,content="晚安")
         self.assertEqual(self.post(self.user,"/mine/comment/1",action="edit",content="测试规则").status_code,422)
         self.assertIn("晚安",self.guest.get("/guestbook").text)
+
+
+    def test_import(self):
+        from io import BytesIO
+        url = self.base+"/library"
+        raw = "测试特殊\n测试特殊\n示例导入"
+        preview = self.post(self.admin,url,action="preview",file=(BytesIO(raw.encode()),"demo.txt"),category=15)
+        self.assertIn("新增 2 条",preview.text)
+        self.post(self.admin,url,action="import",raw=raw,category=15)
+        self.assertIn("示例导入",self.admin.get(self.base+"/export").text)
+        report = self.post(self.admin,url,action="test",scope="comment",sample="測.試特\u200b殊")
+        self.assertIn("测试特殊 · 审核",report.text.replace(" · 自定义",""))
+        self.post(self.admin,url,action="allow",term="测试特殊用法",scope="comment",override="on")
+        report = self.post(self.admin,url,action="test",scope="comment",sample="测试特殊用法")
+        self.assertIn("无命中",report.text)
+        self.post(self.admin,url,action="rollback",id=1)
+        self.assertNotIn("示例导入",self.admin.get(self.base+"/export").text)
+        self.assertEqual(self.admin.get(self.base+"/scan").status_code,200)

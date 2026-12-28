@@ -1,0 +1,5 @@
+{% extends "safety_base.html" %}{% block safety %}
+<p>第 {{ page }} 页已检查 {{ count }} 项，命中 {{ findings|length }} 项。每页最多 50 项，不改动原文。</p>
+{% for item,hits in findings %}<section class="record"><b>{{ scopes[item.scope] }} #{{ item.id }}</b>
+<p>{{ item.body|truncate(160,true) }}</p>{% for r in hits %}<small>{{ r.term }} · {{ levels[r.level] }}　</small>{% endfor %}</section>{% endfor %}
+<div class="pager">{% if page>1 %}<a href="?page={{ page-1 }}">上一页</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">继续扫描</a>{% endif %}</div>{% endblock %}

@@ -34,3 +34,7 @@ metadata.tables["alerts"].append_column(sa.Column("sender_id", sa.Integer, sa.Fo
 from migrations.v420 import metadata as safety_tables
 for table in safety_tables.sorted_tables:
     table.to_metadata(metadata)
+
+from migrations.v430 import metadata as library_tables
+for table in library_tables.sorted_tables:
+    table.to_metadata(metadata)
