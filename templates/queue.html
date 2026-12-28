@@ -1,9 +1,9 @@
 {% extends 'safety_base.html' %}
 {% from 'filter_fields.html' import token with context %}
 {% block safety %}
-<p class="quiet">当前规则会重新检测待审内容。通过后立即公开，拒绝后不公开。违规计次需在「拦截与违规」中单独确认。</p>
+<p class="quiet">命中提示仅供复核，请同时检查署名与原文。通过后立即公开，拒绝后不公开。违规计次需在「拦截与违规」中单独确认。</p>
 <form method="post" class="actions" id="decisions">{{ token() }}
-<button name="action" value="approve">通过选中</button><button class="ghost" name="action" value="reject">拒绝选中</button></form>
+<button name="action" value="approve" data-safety-confirm="确认已核对所有选中内容及署名？通过后将公开。">通过选中</button><button class="ghost" name="action" value="reject">拒绝选中</button></form>
 {% for item,key,hits,parts in cards %}
 <section class="record">
 <label class="check-line"><input form="decisions" name="select" type="checkbox" value="{{ key }}">{{ scopes[item.kind] }} · {{ item.author }} · {{ item.stamp[:16]|replace('T',' ') }}</label>

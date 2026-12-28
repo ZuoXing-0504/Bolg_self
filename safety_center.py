@@ -20,6 +20,8 @@ UNION ALL SELECT 'reply',r.id,r.member_id,r.stamp,r.content,m.name,'动态评论
     WHERE r.state='pending'
 UNION ALL SELECT 'bio',b.id,b.member_id,b.stamp,b.bio,m.name,'个人简介','',NULL,false
     FROM pending_bios b JOIN members m ON b.member_id=m.id
+UNION ALL SELECT 'name',n.id,n.member_id,n.stamp,n.proposed,m.name,'新昵称','',NULL,false
+    FROM pending_names n JOIN members m ON n.member_id=m.id
 """
 
 
@@ -28,13 +30,33 @@ def token(item):
     return f"{item['kind']}:{item['id']}:"+sha256(data).hexdigest()[:24]
 
 
+def verify_version(table,key):
+    """A stale review page must never publish a newer submission."""
+    if table not in ("comments","entries","note_comments"):
+        raise ValueError(table)
+    version = request.form.get("revision")
+    if version is None and not one("SELECT review_all FROM discussion_settings WHERE id=1")[0]:
+        return
+    current = one(f"SELECT xmin::text FROM {table} WHERE id=%s FOR UPDATE",key)
+    if not current or version!=current[0]:
+        abort(409)
+
+
 def decide(item,approved):
     kind,key,uid = item["kind"],item["id"],item["member_id"]
     state = "live" if approved else "hidden"
     if kind in ("note","article"):
         decide_entry(one("SELECT * FROM entries WHERE id=%s",key),approved)
         return
-    if kind=="bio":
+    if kind=="name":
+        if approved:
+            if one("SELECT 1 FROM nickname_labels WHERE member_id=%s",uid):
+                abort(409)
+            g.db.execute("UPDATE members SET name=%s WHERE id=%s",(item["body"],uid))
+            g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(item["body"],uid))
+        g.db.execute("DELETE FROM pending_names WHERE id=%s",(key,))
+        label = "昵称"
+    elif kind=="bio":
         g.db.execute("DELETE FROM pending_bios WHERE id=%s",(key,))
         if approved:
             g.db.execute("UPDATE profiles SET bio=%s WHERE member_id=%s",(item["body"],uid))
@@ -65,6 +87,7 @@ def queue():
             abort(400)
         with g.db:
             g.db.lock()
+            verified = []
             for value in chosen:
                 if not re.fullmatch(r"[a-z]+:\d{1,10}:[a-f0-9]{24}",value):
                     abort(400)
@@ -72,6 +95,8 @@ def queue():
                 item = one("SELECT * FROM ("+PENDING+") q WHERE kind=%s AND id=%s",kind,int(key))
                 if not item or token(item)!=value:
                     abort(409)
+                verified.append(item)
+            for item in verified:
                 decide(item,action=="approve")
         flash(f"已处理 {len(chosen)} 条内容。")
         return redirect(request.path)

@@ -95,3 +95,16 @@ class EmailTests(DatabaseTest):
         self.assertEqual(self.post(visitor,"/recover",email=self.address,code=code,password=pwd,repeat=pwd).location,"/signin")
         self.assertEqual(self.client.get("/me").location,"/signin")
         self.assertEqual(self.post(visitor,"/signin",name=self.address,password=pwd).location,"/me")
+
+
+    def test_strict_registration(self):
+        code = self.issue()
+        self.post(self.admin,"/admin/comments",action="settings",all="on",guests="on",keywords="")
+        self.data["name"] = "新注册昵称"
+        self.assertEqual(self.post(self.client,"/register",code=code,**self.data).location,"/me")
+        visitor = self.app.test_client()
+        self.assertNotIn("新注册昵称",visitor.get("/people/1").text)
+        key = re.search('name="select" type="checkbox" value="(name:[^"]+)"',
+                        self.admin.get("/admin/safety/queue").text)[1]
+        self.post(self.admin,"/admin/safety/queue",action="approve",select=key)
+        self.assertIn("新注册昵称",visitor.get("/people/1").text)

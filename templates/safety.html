@@ -8,7 +8,7 @@
 <button name="action" value="save">保存规则</button></form>{% endmacro %}
 {% block safety %}
 <details class="settings"><summary>过滤设置与分类</summary>
-<p>观察模式不改变原有发布和审核流程。执行模式下，昵称命中审核规则时需换名。评论管理中的旧审核设置仍独立生效。</p>
+<p>词库观察模式不改变全量预审。执行模式下，昵称命中审核规则时需换名。评论管理中的旧审核设置仍独立生效。</p>
 <form method="post" class="actions">{{ token() }}<input type="hidden" name="mode" value="{{ 'active' if config.observe else 'observe' }}"><button name="action" value="observe" data-safety-confirm="确定切换全站过滤模式？">{{ '切换为执行模式' if config.observe else '切换为观察模式' }}</button></form>
 <div class="actions">{% for c in categories %}<form method="post">{{ token() }}<input name="id" type="hidden" value="{{ c.id }}"><button class="ghost" name="action" value="toggle">{{ c.name }} · {{ '停用' if c.enabled else '启用' }}</button></form>{% endfor %}</div>
 <form method="post" class="actions">{{ token() }}<input name="name" placeholder="分类名称" maxlength="30" required><button name="action" value="category">新增分类</button></form></details>

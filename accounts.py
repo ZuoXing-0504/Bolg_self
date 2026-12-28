@@ -52,7 +52,7 @@ def update_profile():
     uid = g.member["id"]
     nickname = clean_name(request.form.get("name",""))
     bio = request.form["bio"].strip()
-    if (not nickname and not g.member["mode"]) or len(bio)>180:
+    if (not nickname and not g.member["mode"] and not (g.member["name"].startswith("会员·") and request.form.get("name")==g.member["name"])) or len(bio)>180:
         flash("请检查昵称与个人简介。")
         return redirect("/me")
     try:
@@ -64,16 +64,32 @@ def update_profile():
     try:
         with g.db:
             g.db.lock()
+            strict = one("SELECT review_all FROM discussion_settings WHERE id=1")[0]
+            original = one("SELECT name FROM members WHERE id=%s",uid)[0]
+            queued = False
             if nickname and not one("SELECT 1 FROM nickname_labels WHERE member_id=%s",uid):
-                g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
-                g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(nickname,uid))
+                if one("""SELECT 1 FROM members WHERE lower(name)=lower(%s) AND id<>%s
+                          UNION ALL SELECT 1 FROM pending_names WHERE lower(proposed)=lower(%s) AND member_id<>%s""",
+                       nickname,uid,nickname,uid):
+                    flash("昵称已被使用。")
+                    return redirect("/me")
+                g.db.execute("DELETE FROM pending_names WHERE member_id=%s",(uid,))
+                if nickname!=original:
+                    if strict:
+                        g.db.execute("INSERT INTO pending_names(member_id,proposed) VALUES(%s,%s)",(uid,nickname))
+                        queued = True
+                    else:
+                        g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
+                        g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(nickname,uid))
             from guard import bind
             bind(uid)
+            old = one("SELECT bio FROM profiles WHERE member_id=%s",uid)
+            previous = old[0] if old else ""
             g.db.execute("DELETE FROM pending_bios WHERE member_id=%s",(uid,))
-            if g.get("needs_review"):
+            if bio and bio!=previous and (strict or g.get("needs_review")):
                 g.db.execute("INSERT INTO pending_bios(member_id,bio) VALUES(%s,%s)",(uid,bio))
-                old = one("SELECT bio FROM profiles WHERE member_id=%s",uid)
-                bio = old[0] if old else ""
+                bio = previous
+                queued = True
             g.db.execute("""INSERT INTO profiles(member_id,bio,avatar) VALUES(%s,%s,%s)
                 ON CONFLICT(member_id) DO UPDATE SET bio=excluded.bio,
                 avatar=coalesce(excluded.avatar,profiles.avatar)""",(uid,bio,image))
@@ -82,7 +98,7 @@ def update_profile():
                     ON CONFLICT(member_id) DO UPDATE SET photo=excluded.photo""",(uid,cover))
             elif request.form.get("remove_cover"):
                 g.db.execute("DELETE FROM profile_covers WHERE member_id=%s",(uid,))
-        flash("新简介已送审，审核后才会显示。" if g.get("needs_review") else "资料已更新。")
+        flash("昵称或简介已送审，通过后公开。" if queued else "资料已更新。")
     except IntegrityError:
         flash("昵称已被使用。")
     return redirect("/me")

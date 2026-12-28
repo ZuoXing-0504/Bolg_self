@@ -9,7 +9,7 @@
 <textarea required maxlength="500" name="content" aria-label="动态" rows="3" placeholder="记录此刻的想法…"></textarea>
 <details><summary>添加配图</summary><label>单张 JPG、PNG 或 WebP，最多 4 MiB，1200 万像素以内。配图动态审核后公开。
 <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label></details>
-<div class="split"><small>公开动态 · 最多 500 字</small><button>发布动态</button></div></form>
+<div class="split"><small>{{ "审核后公开" if strict_review else "公开动态" }} · 最多 500 字</small><button>发布动态</button></div></form>
 <div class="categories"><a class="{{ 'on' if not only }}" href="/square">最新</a><a class="{{ 'on' if only }}" href="/square?feed=following">关注</a></div>
 {% endif %}
 {% for e in entries %}<div class="record">

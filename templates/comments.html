@@ -13,6 +13,7 @@
 <input type="hidden" name="post" value="{{ d.pid }}">
 <input type="hidden" name="reply" value="0">
 <div id="reply-target" hidden><span></span><button type="button" id="cancel-reply">取消回复</button></div>
+{% if strict_review and not g.editor %}<small class="quiet">评论与回复通过审核后公开，修改后需重新审核。</small>{% endif %}
 <textarea rows="3" name="content" maxlength="1000" required aria-label="内容" placeholder="{{ '分享你的看法…' if d.pid else '来过这里，想留下点什么？' }}"></textarea>
 <div class="split">
 {% if not g.actor %}<input required name="nickname" placeholder="游客昵称" aria-label="游客昵称" maxlength="18" autocomplete="nickname" value="{{ d.nickname }}">

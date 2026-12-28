@@ -180,7 +180,11 @@ def profile():
         WHERE (c.post_id IS NULL OR p.published=true)
         AND (c.member_id=%s OR (c.blogger=true AND %s=1)) ORDER BY c.id DESC LIMIT 21 OFFSET %s""",
                 g.member["id"] if g.member else None, int(g.editor),(mine_page-1)*20)
-    profile = one("SELECT bio FROM profiles WHERE member_id=%s",g.member["id"]) if g.member else None
+    profile = one("""SELECT coalesce(b.bio,p.bio,'') AS bio,n.proposed,
+        (b.id IS NOT NULL OR n.id IS NOT NULL) AS reviewing
+        FROM members m LEFT JOIN profiles p ON p.member_id=m.id
+        LEFT JOIN pending_names n ON n.member_id=m.id
+        LEFT JOIN pending_bios b ON b.member_id=m.id WHERE m.id=%s""",g.member["id"]) if g.member else None
     favorites = rows("""SELECT p.id,p.title,f.folder FROM posts p JOIN favorites f ON p.id=f.post_id
         WHERE f.member_id=%s AND p.published=true ORDER BY f.folder,p.id DESC""",g.member["id"]) if g.member else []
     return render_template("profile.html", mine=mine[:20],more_mine=len(mine)>20,mine_page=mine_page,
@@ -384,6 +388,7 @@ def review():
     if request.method == "POST":
         action = request.form["action"]
         with g.db:
+            g.db.lock()
             if action == "settings":
                 g.db.execute("""UPDATE discussion_settings SET guests=%s,review_all=%s,keywords=%s
                     WHERE id=1""", (bool("guests" in request.form), bool("all" in request.form),
@@ -391,6 +396,8 @@ def review():
                 flash("评论设置已保存。")
             elif action in {"live", "hidden"}:
                 cid = request.form.get("id", type=int)
+                from safety_center import verify_version
+                verify_version("comments",cid)
                 g.db.execute("UPDATE comments SET state=%s WHERE id=%s", (action, cid))
                 if action == "live":
                     notify(cid)
@@ -400,7 +407,7 @@ def review():
     counts = dict(rows("SELECT state,count(*) FROM comments GROUP BY state"))
     pages = max(1, (counts.get(state, 0) + 19) // 20)
     page = min(page, pages)
-    items = rows("""SELECT c.*,p.title,t.author AS target,v.id AS visible,n.mode,n.label
+    items = rows("""SELECT c.*,c.xmin::text AS revision,p.title,t.author AS target,v.id AS visible,n.mode,n.label
         FROM comments c LEFT JOIN posts p ON p.id=c.post_id
         LEFT JOIN comments t ON c.reply_to_id=t.id LEFT JOIN visible_comments v ON v.id=c.id
         LEFT JOIN nickname_labels n ON n.guest_key=lower(c.author) AND c.member_id IS NULL AND NOT c.blogger

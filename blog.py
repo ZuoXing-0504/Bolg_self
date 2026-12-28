@@ -140,7 +140,8 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
         needs_token = web or editor
         if not hasattr(g,"db") or request.endpoint=="static":
             return {}
-        return dict(site=g.db.execute("SELECT * FROM site WHERE id=1").fetchone(),
+        strict = community.one("SELECT review_all FROM discussion_settings WHERE id=1")[0] if web or editor else False
+        return dict(strict_review=strict,site=g.db.execute("SELECT * FROM site WHERE id=1").fetchone(),
                     editor=g.editor, web=web, year=now()[:4],
                     csrf=session.setdefault("csrf", secrets.token_hex(32)) if needs_token else "")
 

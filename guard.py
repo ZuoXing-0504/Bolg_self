@@ -132,7 +132,8 @@ def require_editor():
 
 @panel.context_processor
 def options():
-    return dict(scopes=SCOPES,levels=LEVELS,kinds=KINDS,
+    waiting = one("SELECT count(*) FROM ("+safety_center.PENDING+") q")[0]
+    return dict(waiting=waiting,scopes=SCOPES,levels=LEVELS,kinds=KINDS,
                 categories=rows("SELECT * FROM filter_categories ORDER BY id"),
                 config=one("SELECT * FROM filter_settings WHERE id=1"))
 

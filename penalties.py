@@ -18,7 +18,9 @@ def throttle(actor,values,observe):
             WHERE actor=%s AND revoked IS NULL AND until_at>now()""",actor)[0]
         if muted:
             return "当前处于禁言期，截止时间 "+muted[:16].replace("T"," ")+"（北京时间）。"
-        if observe or not actor.startswith("v") or request.endpoint!="social.publish":
+        if not actor.startswith("v") or request.endpoint!="social.publish":
+            return
+        if observe and not one("SELECT review_all FROM discussion_settings WHERE id=1")[0]:
             return
         body = request.form.get("content","").strip().casefold()
         digest = hmac.new(current_app.secret_key.encode() if isinstance(current_app.secret_key,str)

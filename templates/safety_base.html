@@ -2,6 +2,9 @@
 {% block title %}内容安全 · {{ site.name }}{% endblock %}
 {% block content %}<main class="page safety">
 <div class="split"><h1>内容安全</h1><small>{{ '观察模式 · 仅记录新规则命中' if config.observe else '执行模式 · 规则已生效' }}</small></div>
+<div class="split"><a href="/admin/comments" class="back">{{ '全量预审已开启' if strict_review else '按规则送审' }} · 修改设置 ↗</a>
+<a class="back" href="/admin/safety/queue">待审 {{ waiting }} 项 ↗</a></div>
+{% if strict_review %}<p class="quiet">会员与游客的文字通过审核后才公开。词库观察模式只影响自动处理。</p>{% endif %}
 <div class="categories">{% for path,label in [('/admin/safety/overview','安全概览'),('/admin/safety/queue','统一审核'),('/admin/safety','敏感词库'),('/admin/safety/library','词库工具'),('/admin/safety/scan','历史扫描'),('/admin/safety/bios','简介审核'),('/admin/safety/events','拦截与违规')] %}
 <a class="{{ 'on' if path==request.path }}" href="{{ path }}">{{ label }}</a>{% endfor %}</div>
 {% block safety %}{% endblock %}</main>{% endblock %}

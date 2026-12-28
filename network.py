@@ -105,6 +105,8 @@ def entries_admin():
         action = request.form.get("action")
         with g.db:
             g.db.lock()
+            from safety_center import verify_version
+            verify_version("entries",eid)
             entry = one("SELECT * FROM entries WHERE id=%s",eid)
             if not entry or entry["post_id"] or action not in {"accept","reject"}:
                 abort(400)
@@ -114,7 +116,7 @@ def entries_admin():
             decide_entry(entry,public)
         return redirect("/admin/entries")
     page = min(100000,max(1,request.args.get("page",1,type=int)))
-    items = rows("""SELECT e.*,m.name,EXISTS(SELECT 1 FROM note_photos WHERE entry_id=e.id) AS has_photo FROM entries e JOIN members m ON m.id=e.member_id
+    items = rows("""SELECT e.*,e.xmin::text AS revision,m.name,EXISTS(SELECT 1 FROM note_photos WHERE entry_id=e.id) AS has_photo FROM entries e JOIN members m ON m.id=e.member_id
         WHERE e.post_id IS NULL AND e.state<>'hidden'
         ORDER BY CASE WHEN e.state='pending' THEN 0 ELSE 1 END,e.id DESC LIMIT 21 OFFSET %s""",(page-1)*20)
     return render_template("entries.html",items=items[:20],page=page,more=len(items)>20)

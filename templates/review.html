@@ -2,10 +2,11 @@
 {% block title %}评论管理 · {{ site.name }}{% endblock %}
 {% block content %}<main class="page">
 <a class="back" href="/studio">← 写作台</a><h1>评论管理</h1>
-<details class="settings"><summary>发言与审核设置</summary>
+<p><a class="back" href="/admin/safety/queue">前往统一审核，查看规则提示与上下文 ↗</a></p>
+<details class="settings"><summary>发言与审核设置 · {{ "全量预审已开启" if strict_review else "按规则审核" }}</summary>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
 <label><input type="checkbox" name="guests" {{ 'checked' if settings.guests }}> 允许游客发言</label>
-<label><input type="checkbox" name="all" {{ 'checked' if settings.review_all }}> 非博主发言全部先审核</label>
+<label><input type="checkbox" name="all" {{ 'checked' if settings.review_all }}> 全量预审 · 会员和游客的发言、修改、新昵称及简介均需通过后才公开</label>
 <label>送审关键词（每行一个）<textarea rows="5" name="keywords" maxlength="3000">{{ settings.keywords }}</textarea></label>
 <p class="quiet">系统还会检查常见链接、手机号、HTML 标签和重复字符。</p><button name="action" value="settings">保存设置</button>
 </form></details>
@@ -17,7 +18,7 @@
 <p>{{ c.content }}</p>
 {% if c.reason and state=='pending' %}<small>{{ c.reason }}</small>{% endif %}
 <form class="actions" method="post">
-<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id }}">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="revision" value="{{ c.revision }}">
 {% if state!='live' %}<button name="action" value="live">{{ '通过' if state=='pending' else '恢复' }}</button>{% endif %}
 {% if state!='hidden' %}<button class="ghost" name="action" value="hidden">{{ '隐藏整条讨论' if not c.root_id else '隐藏回复' }}</button>{% endif %}
 {% if c.visible %}<a href="/comments/{{ c.id }}">查看对话 ↗</a>{% elif state=='live' %}<small>上级讨论或文章暂不可见</small>{% endif %}
@@ -25,6 +26,7 @@
 {% if web and c.member_id %}<a class="back" href="/admin/users/{{ c.member_id }}">管理会员昵称 ↗</a>
 {% elif web and not c.blogger and c.reason!='removed' %}
 {% from 'nickname.html' import controls with context %}
+<p><a class="back" href="/admin/safety/queue">前往统一审核，查看规则提示与上下文 ↗</a></p>
 <details class="settings"><summary>管理游客昵称{% if c.label %} · {{ c.label }}{% endif %}</summary>
 <p class="quiet">将同时处理同名游客的历史和后续发言，不区分英文字母大小写。正文保持不变。</p>
 {{ controls('guest',c.id,c.mode,c.label,'review') }}</details>

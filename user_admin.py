@@ -119,6 +119,8 @@ def nickname(kind,key):
         changed = g.db.execute(f"UPDATE nickname_rules SET mode=%s WHERE {column}=%s",(mode,row[0]))
         if not changed.rowcount and mode != "normal":
             g.db.execute(f"INSERT INTO nickname_rules({column},mode) VALUES(%s,%s)",(row[0],mode))
+        if kind=="member" and mode!="normal":
+            g.db.execute("DELETE FROM pending_names WHERE member_id=%s",(key,))
         result = g.db.execute(f"SELECT label FROM nickname_labels WHERE {column}=%s",(row[0],)).fetchone()
     flash("公开昵称已改为「"+result[0]+"」。" if result else "已恢复原昵称。")
     if kind=="guest" and request.form.get("source")=="review":

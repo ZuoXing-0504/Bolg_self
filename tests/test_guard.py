@@ -105,3 +105,32 @@ class Safety(DatabaseTest):
         self.assertIn("稿件正文",self.guest.get("/post/4").text)
         self.assertIn("互粉互赞",self.guest.get("/people/1").text)
         self.assertEqual(self.post(self.admin,path,action="approve",select=keys).status_code,409)
+
+
+    def test_strict_review(self):
+        self.post(self.user,"/submit",kind="note",content="公开动态")
+        self.post(self.user,"/comments",post=1,content="公开发言")
+        self.post(self.admin,"/admin/comments",action="settings",all="on",guests="on",keywords="")
+        self.post(self.guest,"/comments",post=0,nickname="游客甲",content="普通留言")
+        self.post(self.guest,"/comments",post=1,reply=1,nickname="游客甲",content="陌生短语")
+        self.post(self.user,"/comments",post=0,content="会员留言")
+        self.post(self.user,"/submit",kind="note",content="普通动态")
+        self.post(self.user,"/notes/1",action="reply",content="普通动态评论")
+        self.post(self.user,"/me/profile",name="新昵称测试",bio="测试新简介")
+        for url,text in [("/guestbook","普通留言"),("/post/1","陌生短语"),
+                         ("/guestbook","会员留言"),("/square","普通动态"),("/notes/1","普通动态评论"),
+                         ("/people/1","新昵称测试"),("/people/1","测试新简介")]:
+            self.assertNotIn(text,self.guest.get(url).text)
+        queue = self.base+"/queue"
+        keys = re.findall('name="select" type="checkbox" value="([^"]+)"',self.admin.get(queue).text)
+        self.assertEqual(len(keys),7)
+        self.assertEqual(self.post(self.admin,queue,action="approve",select=keys).status_code,302)
+        self.assertIn("新昵称测试",self.guest.get("/post/1").text)
+        self.assertIn("普通动态评论",self.guest.get("/notes/1").text)
+        self.post(self.user,"/mine/comment/1",action="edit",content="第一次修改")
+        old = re.search('name="revision" value="([^"]+)"',self.admin.get("/admin/comments").text)[1]
+        self.post(self.user,"/mine/comment/1",action="edit",content="第二次修改")
+        self.assertEqual(self.post(self.admin,"/admin/comments",action="live",id=1,revision=old).status_code,409)
+        self.assertNotIn("第二次修改",self.guest.get("/post/1").text)
+        self.post(self.user,"/mine/reply/1",action="edit",content="重新编辑回复")
+        self.assertNotIn("重新编辑回复",self.guest.get("/notes/1").text)

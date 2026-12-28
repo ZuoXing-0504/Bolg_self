@@ -44,3 +44,10 @@ for table in penalty_tables.sorted_tables:
     table.to_metadata(metadata)
 metadata.tables["filter_events"].append_column(sa.Column("batch",sa.Text))
 metadata.tables["filter_settings"].append_column(sa.Column("limits",sa.Text,nullable=False,server_default="3:10,5:60,8:1440"))
+
+pending_names = sa.Table("pending_names",metadata,
+        sa.Column("id",sa.Integer,primary_key=True),
+        sa.Column("member_id",sa.Integer,sa.ForeignKey("members.id",ondelete="CASCADE"),unique=True,nullable=False),
+        sa.Column("proposed",sa.Text,nullable=False),
+        sa.Column("stamp",sa.DateTime(timezone=True),nullable=False,server_default=sa.func.now()))
+sa.Index("pending_names_folded",sa.func.lower(pending_names.c.proposed),unique=True)

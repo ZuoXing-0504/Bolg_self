@@ -7,11 +7,12 @@
 {% if g.member %}
 <div class="actions"><a href="/submit" class="button">文章投稿</a><a href="/square?feed=following">关注动态</a>
 <a class="back" href="/people/{{ g.member.id }}">我的公开主页 ↗</a></div>
+{% if profile.reviewing %}<p class="notice">昵称或简介正在审核，其他人仍看到原资料。</p>{% endif %}
 <details class="settings"><summary>编辑个人资料</summary>
 <form method="post" action="/me/profile" enctype="multipart/form-data">
 <input name="csrf" type="hidden" value="{{ csrf }}">
 {% if g.member.mode %}<p class="quiet">昵称由管理员设置，暂时无法修改。其他资料可正常编辑。</p>
-{% else %}<label>昵称<input name="name" maxlength="18" required value="{{ g.member.name }}"></label>{% endif %}
+{% else %}<label>昵称<input name="name" maxlength="18" required value="{{ profile.proposed or g.member.name }}"></label>{% endif %}
 <label>简介<textarea name="bio" maxlength="180">{{ profile.bio if profile else '' }}</textarea></label>
 <label>头像<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label>
 <label>主页背景图<input type="file" name="background" accept="image/jpeg,image/png,image/webp"></label>

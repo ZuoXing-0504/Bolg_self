@@ -6,7 +6,7 @@ from network import alert, member_id, now
 NOTE = """SELECT e.*,m.name,EXISTS(SELECT 1 FROM note_photos WHERE entry_id=e.id) AS has_photo
           FROM entries e JOIN public_members m ON m.id=e.member_id
           WHERE e.title='' AND e.state='live' AND m.disabled=false"""
-REPLY = """SELECT c.*,m.name FROM note_comments c JOIN public_members m ON m.id=c.member_id
+REPLY = """SELECT c.*,c.xmin::text AS revision,m.name FROM note_comments c JOIN public_members m ON m.id=c.member_id
            JOIN entries e ON e.id=c.entry_id JOIN members a ON a.id=e.member_id
            WHERE e.state='live' AND m.disabled=false AND a.disabled=false"""
 PUBLIC = {"note": NOTE+" AND e.id=%s", "reply": REPLY+" AND c.state='live' AND c.id=%s",
@@ -162,6 +162,8 @@ def reports():
         with g.db:
             g.db.lock()
             if action in {"live","hidden"}:
+                from safety_center import verify_version
+                verify_version("note_comments",key)
                 if not g.db.execute("UPDATE note_comments SET state=%s WHERE id=%s AND state='pending'",
                                     (action,key)).rowcount:
                     abort(409)

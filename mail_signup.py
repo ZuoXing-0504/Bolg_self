@@ -170,11 +170,15 @@ def register(address, name, password, code, reset=False):
                        (generate_password_hash(password),secrets.token_hex(16),address))
             db.execute("DELETE FROM signup_codes WHERE recipient=%s",(recipient,))
             return ""
-        if db.execute("SELECT 1 FROM members WHERE lower(name)=lower(%s)", (name,)).fetchone():
+        if db.execute("""SELECT 1 FROM members WHERE lower(name)=lower(%s)
+            UNION ALL SELECT 1 FROM pending_names WHERE lower(proposed)=lower(%s)""", (name,name)).fetchone():
             return "昵称已被使用，请换一个。"
         try:
-            db.execute("INSERT INTO members(name,email,password,version) VALUES(%s,%s,%s,%s)",
-                       (name, address, generate_password_hash(password), secrets.token_hex(16)))
+            uid = db.execute("INSERT INTO members(name,email,password,version) VALUES(%s,%s,%s,%s) RETURNING id",
+                       (name, address, generate_password_hash(password), secrets.token_hex(16))).fetchone()[0]
+            if db.execute("SELECT review_all FROM discussion_settings WHERE id=1").fetchone()[0]:
+                db.execute("UPDATE members SET name='会员·'||id WHERE id=%s",(uid,))
+                db.execute("INSERT INTO pending_names(member_id,proposed) VALUES(%s,%s)",(uid,name))
         except IntegrityError:
             return "昵称或邮箱已被使用。"
         db.execute("DELETE FROM signup_codes WHERE recipient=%s", (recipient,))
