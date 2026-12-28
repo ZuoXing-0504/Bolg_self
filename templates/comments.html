@@ -15,7 +15,7 @@
 <div id="reply-target" hidden><span></span><button type="button" id="cancel-reply">取消回复</button></div>
 <textarea rows="3" name="content" maxlength="1000" required aria-label="内容" placeholder="{{ '分享你的看法…' if d.pid else '来过这里，想留下点什么？' }}"></textarea>
 <div class="split">
-{% if not g.actor %}<input required name="nickname" placeholder="游客昵称" aria-label="游客昵称" maxlength="18" autocomplete="nickname" value="{{ session.get('nickname','') }}">
+{% if not g.actor %}<input required name="nickname" placeholder="游客昵称" aria-label="游客昵称" maxlength="18" autocomplete="nickname" value="{{ d.nickname }}">
 {% else %}<span>{{ '博主' if g.editor else g.member.name }}</span>{% endif %}
 <button class="submit">{{ '发表评论' if d.pid else '发布留言' }}</button></div>
 <p class="form-error" role="alert"></p></form>

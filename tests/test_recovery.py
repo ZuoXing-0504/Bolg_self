@@ -21,6 +21,7 @@ class Recovery(DatabaseTest):
                 c.exec_driver_sql("INSERT INTO comments(post_id,member_id,author,blogger,content,created,state) VALUES(1,1,'梅',false,'你好',now(),'live')")
                 c.exec_driver_sql("INSERT INTO images VALUES ('demo','image/webp',%s)",(Path("static/lake.webp").read_bytes(),))
                 c.exec_driver_sql("INSERT INTO entries(member_id,title,content,state,stamp) VALUES(1,'','晴天','live',now())")
+                c.exec_driver_sql("INSERT INTO nickname_rules(member_id,mode) VALUES(1,'violation')")
                 c.exec_driver_sql("INSERT INTO favorites VALUES(1,1,'待读')")
                 c.exec_driver_sql("INSERT INTO note_photos SELECT 1,content FROM images WHERE key='demo'")
                 c.exec_driver_sql("INSERT INTO profile_covers SELECT 1,content FROM images WHERE key='demo'")
@@ -39,6 +40,7 @@ class Recovery(DatabaseTest):
                 snapshots.restore(path,copy.pool.url)
             client = self.app_for(folder,web=True,url=copy.pool.url).test_client()
             self.assertIn("你好",client.get("/post/1").text)
+            self.assertIn("违规昵称-001",client.get("/post/1").text)
             with patch("snapshots.shutil.disk_usage") as disk:
                 disk.return_value.free = 10
                 with self.assertRaises(OSError):

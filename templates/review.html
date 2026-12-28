@@ -21,7 +21,14 @@
 {% if state!='live' %}<button name="action" value="live">{{ '通过' if state=='pending' else '恢复' }}</button>{% endif %}
 {% if state!='hidden' %}<button class="ghost" name="action" value="hidden">{{ '隐藏整条讨论' if not c.root_id else '隐藏回复' }}</button>{% endif %}
 {% if c.visible %}<a href="/comments/{{ c.id }}">查看对话 ↗</a>{% elif state=='live' %}<small>上级讨论或文章暂不可见</small>{% endif %}
-</form></div>
+</form>
+{% if web and c.member_id %}<a class="back" href="/admin/users/{{ c.member_id }}">管理会员昵称 ↗</a>
+{% elif web and not c.blogger and c.reason!='removed' %}
+{% from 'nickname.html' import controls with context %}
+<details class="settings"><summary>管理游客昵称{% if c.label %} · {{ c.label }}{% endif %}</summary>
+<p class="quiet">将同时处理同名游客的历史和后续发言，不区分英文字母大小写。正文保持不变。</p>
+{{ controls('guest',c.id,c.mode,c.label,'review') }}</details>
+{% endif %}</div>
 {% else %}<p class="empty quiet">这里暂时没有评论。</p>{% endfor %}
 {% if pages>1 %}<div class="pager">{% if page>1 %}<a href="?state={{ state }}&page={{ page-1 }}">上一页</a>{% endif %} {{ page }} / {{ pages }} {% if page<pages %}<a href="?state={{ state }}&page={{ page+1 }}">下一页</a>{% endif %}</div>{% endif %}
 </main>{% endblock %}

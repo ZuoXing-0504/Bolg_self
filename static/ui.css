@@ -115,3 +115,11 @@ pre.folded{max-height:21em}
 .emoji button:hover{background:var(--muted)}
 .unread{color:var(--accent);font-size:15px}
 .settings summary,.settings .record>a{overflow-wrap:anywhere}
+
+
+.name-controls .actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.name-controls button{font-size:14px;min-height:44px;padding:8px 14px}
+.name-controls .quiet strong{color:var(--ink)}
+.name-controls button[value=violation]{color:var(--accent)}
+#guest-search input[type=search]{flex:1 1 180px;min-width:0;margin:0}
+.user-admin .record strong,.user-admin h1{overflow-wrap:anywhere}

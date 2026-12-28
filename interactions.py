@@ -4,9 +4,9 @@ from community import social, moderation, one, rows, review_reason
 from network import alert, member_id, now
 
 NOTE = """SELECT e.*,m.name,EXISTS(SELECT 1 FROM note_photos WHERE entry_id=e.id) AS has_photo
-          FROM entries e JOIN members m ON m.id=e.member_id
+          FROM entries e JOIN public_members m ON m.id=e.member_id
           WHERE e.title='' AND e.state='live' AND m.disabled=false"""
-REPLY = """SELECT c.*,m.name FROM note_comments c JOIN members m ON m.id=c.member_id
+REPLY = """SELECT c.*,m.name FROM note_comments c JOIN public_members m ON m.id=c.member_id
            JOIN entries e ON e.id=c.entry_id JOIN members a ON a.id=e.member_id
            WHERE e.state='live' AND m.disabled=false AND a.disabled=false"""
 PUBLIC = {"note": NOTE+" AND e.id=%s", "reply": REPLY+" AND c.state='live' AND c.id=%s",
@@ -31,12 +31,12 @@ def review(body):
 
 @social.get("/people/<int:uid>/<group>")
 def connections(uid,group):
-    person = one("SELECT name FROM members WHERE id=%s AND disabled=false",uid)
+    person = one("SELECT name FROM public_members WHERE id=%s AND disabled=false",uid)
     if not person or group not in {"followers","following"}:
         abort(404)
     source,target = ("author","follower") if group=="followers" else ("follower","author")
     page = page_number()
-    items = rows(f"""SELECT m.id,m.name FROM follows f JOIN members m ON m.id=f.{target}
+    items = rows(f"""SELECT m.id,m.name FROM follows f JOIN public_members m ON m.id=f.{target}
         WHERE f.{source}=%s AND m.disabled=false ORDER BY m.id DESC LIMIT 21 OFFSET %s""",uid,(page-1)*20)
     return render_template("connections.html",person=person,uid=uid,group=group,
                            items=items[:20],more=len(items)>20,page=page)
@@ -113,7 +113,7 @@ def note(eid):
                 if pending:
                     flash("评论已进入审核队列。")
                 elif uid!=entry["member_id"]:
-                    alert(entry["member_id"],g.member["name"]+" 评论了你的动态",f"/notes/{eid}")
+                    alert(entry["member_id"]," 评论了你的动态",f"/notes/{eid}",uid)
             else:
                 abort(400)
         if action=="reply" and request.accept_mimetypes.best=="application/json":

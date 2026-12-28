@@ -16,7 +16,7 @@ def person(uid):
         (SELECT count(*) FROM follows f JOIN members u ON u.id=f.author
             WHERE f.follower=m.id AND NOT u.disabled) AS following,
         (SELECT count(*) FROM follows f JOIN members u ON u.id=f.follower
-            WHERE f.author=m.id AND NOT u.disabled) AS followers FROM members m
+            WHERE f.author=m.id AND NOT u.disabled) AS followers FROM public_members m
         LEFT JOIN profiles p ON p.member_id=m.id WHERE m.id=%s AND disabled=false""",uid)
     if not user:
         abort(404)
@@ -50,9 +50,9 @@ def update_profile():
     if not g.member:
         abort(403)
     uid = g.member["id"]
-    nickname = clean_name(request.form["name"])
+    nickname = clean_name(request.form.get("name",""))
     bio = request.form["bio"].strip()
-    if not nickname or len(bio)>180:
+    if (not nickname and not g.member["mode"]) or len(bio)>180:
         flash("请检查昵称与个人简介。")
         return redirect("/me")
     try:
@@ -63,8 +63,10 @@ def update_profile():
         return redirect("/me")
     try:
         with g.db:
-            g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
-            g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(nickname,uid))
+            g.db.lock()
+            if nickname and not one("SELECT 1 FROM nickname_labels WHERE member_id=%s",uid):
+                g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
+                g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(nickname,uid))
             g.db.execute("""INSERT INTO profiles(member_id,bio,avatar) VALUES(%s,%s,%s)
                 ON CONFLICT(member_id) DO UPDATE SET bio=excluded.bio,
                 avatar=coalesce(excluded.avatar,profiles.avatar)""",(uid,bio,image))

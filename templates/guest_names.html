@@ -1,0 +1,25 @@
+{% extends "panel.html" %}
+{% from 'nickname.html' import controls with context %}
+{% block title %}游客昵称 · {{ site.name }}{% endblock %}
+{% block content %}
+<main class="page user-admin">
+<h1>用户管理</h1>
+<div class="categories"><a href="/admin/users">注册用户</a><a class="on" href="/admin/users/guests">游客昵称</a></div>
+<p class="quiet">按昵称合并，不区分英文字母大小写。处理会影响所有同名游客的历史和后续发言。隐藏后显示「匿名游客」，违规昵称使用固定编号。不会隐藏正文。</p>
+<form method="post" class="actions" id="guest-search">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="q" type="search" value="{{ q }}" placeholder="原昵称或违规编号" aria-label="搜索游客昵称" maxlength="64">
+<button>搜索</button>{% if q %}<a href="/admin/users/guests">清除筛选</a>{% endif %}
+</form>
+<p class="quiet">共 {{ total }} 个游客昵称</p>
+{% for c in items %}<section class="record">
+<div class="split"><strong>{{ c.author }}</strong><small>{{ c.total }} 条发言</small></div>
+<p>{{ c.content|truncate(72,true) }}</p>
+{{ controls('guest',c.id,c.mode,c.label) }}
+</section>{% else %}<p class="quiet empty">暂无匹配的游客发言。</p>{% endfor %}
+{% if pages>1 %}<div class="pager">
+{% if page>1 %}<button form="guest-search" name="page" value="{{ page-1 }}">上一页</button>{% endif %}
+{{ page }} / {{ pages }}
+{% if page<pages %}<button form="guest-search" name="page" value="{{ page+1 }}">下一页</button>{% endif %}
+</div>{% endif %}
+</main>{% endblock %}

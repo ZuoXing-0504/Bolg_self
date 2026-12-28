@@ -1,0 +1,13 @@
+{% macro controls(kind,key,mode,label,source='users') %}
+<form method="post" class="name-controls" action="{{ url_for('users.nickname',kind=kind,key=key) }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="source" value="{{ source }}">
+<input type="hidden" name="page" value="{{ page }}">
+{% if source=='review' %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+<p class="quiet">公开显示为 <strong>{{ label or '原昵称' }}</strong></p>
+<div class="actions">
+{% if mode!='hidden' %}<button class="ghost" name="mode" value="hidden">隐藏昵称</button>{% endif %}
+{% if mode!='violation' %}<button class="ghost" name="mode" value="violation">标记违规昵称</button>{% endif %}
+{% if mode %}<button name="mode" value="normal">恢复原昵称</button>{% endif %}
+</div></form>
+{% endmacro %}

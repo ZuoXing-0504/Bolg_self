@@ -202,7 +202,7 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
         return render_template("article.html", post=post, html=html, toc=toc,related=related,labels=publishing.labels_for(pid),
                                older=adjacent("<","DESC"),newer=adjacent(">","ASC"),
                                hits=community.one("SELECT coalesce(sum(hits),0) FROM post_views WHERE post_id=%s",pid)[0],
-                               author=community.one("SELECT m.name,m.id FROM members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=%s",pid),
+                               author=community.one("SELECT m.name,m.id FROM public_members m JOIN entries e ON m.id=e.member_id WHERE e.post_id=%s",pid),
                                discussion=discussion, favorite=g.get("member") and
                                community.one("SELECT 1 FROM favorites WHERE member_id=%s AND post_id=%s",g.member["id"],pid))
 

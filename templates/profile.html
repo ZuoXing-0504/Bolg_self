@@ -10,7 +10,8 @@
 <details class="settings"><summary>编辑个人资料</summary>
 <form method="post" action="/me/profile" enctype="multipart/form-data">
 <input name="csrf" type="hidden" value="{{ csrf }}">
-<label>昵称<input name="name" maxlength="18" required value="{{ g.member.name }}"></label>
+{% if g.member.mode %}<p class="quiet">昵称由管理员设置，暂时无法修改。其他资料可正常编辑。</p>
+{% else %}<label>昵称<input name="name" maxlength="18" required value="{{ g.member.name }}"></label>{% endif %}
 <label>简介<textarea name="bio" maxlength="180">{{ profile.bio if profile else '' }}</textarea></label>
 <label>头像<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label>
 <label>主页背景图<input type="file" name="background" accept="image/jpeg,image/png,image/webp"></label>

@@ -8,6 +8,10 @@
 <dl class="user-info"><dt>用户 ID</dt><dd>{{ member.id }}</dd>
 <dt>登录邮箱</dt><dd>{{ member.email or '未绑定邮箱' }}</dd>
 <dt>注册时间</dt><dd>{{ member.joined or '未记录' }}</dd></dl>
+{% from 'nickname.html' import controls with context %}
+<section class="record"><strong>昵称管理</strong>
+<p class="quiet">隐藏后显示「匿名用户」，标记违规后显示「违规昵称-编号」。处理期间用户不能修改昵称。恢复后所有署名会重新显示原昵称。</p>
+{{ controls('member',member.id,member.mode,member.label) }}</section>
 <form method="post" action="{{ url_for('users.change_status',uid=member.id) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 {% if member.disabled %}

@@ -17,9 +17,9 @@ def member_id():
     return g.member["id"]
 
 
-def alert(member, text, path):
-    g.db.execute("INSERT INTO alerts(member_id,stamp,message,link) VALUES(%s,%s,%s,%s)",
-                 (member,now(),text,path))
+def alert(member, text, path, sender=None):
+    g.db.execute("INSERT INTO alerts(member_id,stamp,message,link,sender_id) VALUES(%s,%s,%s,%s,%s)",
+                 (member,now(),text,path,sender))
 
 
 @social.post("/people/<int:uid>/follow")
@@ -33,7 +33,7 @@ def follow(uid):
         else:
             added = g.db.execute("INSERT INTO follows VALUES(%s,%s) ON CONFLICT DO NOTHING",(actor,uid))
             if added.rowcount:
-                alert(uid,g.member["name"]+" 关注了你",f"/people/{actor}")
+                alert(uid," 关注了你",f"/people/{actor}",actor)
     return redirect(f"/people/{uid}")
 
 
@@ -46,7 +46,7 @@ def square():
         (SELECT count(*) FROM note_likes WHERE entry_id=e.id) AS likes,
         (SELECT count(*) FROM note_comments c JOIN members u ON u.id=c.member_id
          WHERE c.entry_id=e.id AND c.state='live' AND u.disabled=false) AS replies
-        FROM entries e JOIN members m ON e.member_id=m.id
+        FROM entries e JOIN public_members m ON e.member_id=m.id
         LEFT JOIN posts p ON e.post_id=p.id WHERE m.disabled=false AND e.state='live'
         AND (e.post_id IS NULL OR p.published=true) AND
         (%s=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.author=e.member_id AND f.follower=%s))

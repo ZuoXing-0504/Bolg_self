@@ -30,7 +30,7 @@ def load_identity():
     if g.editor:
         g.actor = "admin"
     elif session.get("member"):
-        g.member = one("SELECT id,name FROM members WHERE id=%s AND version=%s AND disabled=false",
+        g.member = one("SELECT m.id,p.name,p.mode FROM members m JOIN public_members p ON p.id=m.id WHERE m.id=%s AND m.version=%s AND NOT m.disabled",
                        session["member"], session.get("member_version"))
         if g.member:
             g.actor = f"m{g.member['id']}"
@@ -49,11 +49,13 @@ def identity():
     return g.actor or session.setdefault("visitor", "v" + secrets.token_hex(16))
 
 
-def clean_name(raw):
+def clean_name(raw, *, login=False):
     name = unicodedata.normalize("NFKC", raw).strip()
     if not re.fullmatch(r"[\w-]{1,18}", name):
         return ""
     if re.search(r"admin|博主|站长|管理员|官方|版主|系统", name, re.I):
+        return ""
+    if not login and re.fullmatch(r"匿名游客|匿名用户|违规昵称-\d+", name):
         return ""
     return name
 
@@ -87,7 +89,7 @@ def signin():
     address = ""
     if request.method == "POST":
         raw = request.form.get("name", "").strip()
-        name = clean_name(raw)
+        name = clean_name(raw, login=not signup)
         address = mail_signup.normalize(request.form.get("email", "") if signup else raw)
         password = request.form.get("password", "")
         if signup and not name:
@@ -164,7 +166,13 @@ def profile():
         JOIN visible_comments v ON v.id=n.comment_id LEFT JOIN posts p ON v.post_id=p.id
         WHERE recipient=%s
         UNION ALL
-        SELECT id,'alert',seen,stamp,'',NULL,message,link FROM alerts WHERE member_id=%s
+        SELECT a.id,'alert',a.seen,a.stamp,'',NULL,
+            CASE WHEN a.link LIKE '/people/%%' AND a.message LIKE '%% 关注了你'
+                    THEN coalesce(s.name,'有人')||' 关注了你'
+                 WHEN a.link LIKE '/notes/%%' AND a.message LIKE '%% 评论了你的动态'
+                    THEN coalesce(s.name,'有人')||' 评论了你的动态'
+                 ELSE a.message END,a.link
+        FROM alerts a LEFT JOIN public_members s ON s.id=a.sender_id WHERE a.member_id=%s
         ) AS messages WHERE (%s='all' OR kind=%s) ORDER BY stamp DESC,id DESC,kind LIMIT 21 OFFSET %s""",
         g.actor,g.member["id"] if g.member else 0,kind,kind,(page-1)*20)
     mine = rows("""SELECT c.*,p.title,v.id AS visible FROM comments c
@@ -242,7 +250,10 @@ def discussion(pid):
             start = one("SELECT count(*) FROM visible_comments WHERE root_id=%s AND id<%s",
                         root["id"], focus)[0] // 4 * 4
         threads[root["id"]] = (root, reply_batch(root["id"], start))
-    return dict(pid=pid or 0, total=total, threads=list(threads.values()), page=page,
+    nickname = session.get("nickname","")
+    if nickname and one("SELECT 1 FROM nickname_labels WHERE guest_key=lower(%s)",nickname):
+        nickname = ""
+    return dict(nickname=nickname,pid=pid or 0, total=total, threads=list(threads.values()), page=page,
                 pages=pages, focus=selected[0] if selected else None,
                 settings=one("SELECT * FROM discussion_settings WHERE id=1"))
 
@@ -307,7 +318,7 @@ def publish():
         if g.editor:
             author = "博主"
         elif g.member:
-            author = g.member["name"]
+            author = one("SELECT name FROM members WHERE id=%s",g.member["id"])[0]
         else:
             if not settings["guests"]:
                 return problem("请先登录再发表。")
@@ -326,7 +337,8 @@ def publish():
                 AND reply_to_id IS NOT DISTINCT FROM %s AND created>%s""", pid, author, body, reply or None,
                (now - timedelta(minutes=5)).isoformat(timespec="seconds")):
             return problem("这条内容已提交，请勿重复发送。")
-        reason = "" if g.editor else review_reason(author + "\n" + body, settings)
+        display = g.member["name"] if g.member else author
+        reason = "" if g.editor else review_reason(display + "\n" + body, settings)
         cid = g.db.execute("""INSERT INTO comments
             (post_id,root_id,reply_to_id,member_id,author,blogger,content,created,state,reason)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", (pid, root, reply or None,
@@ -384,9 +396,10 @@ def review():
     counts = dict(rows("SELECT state,count(*) FROM comments GROUP BY state"))
     pages = max(1, (counts.get(state, 0) + 19) // 20)
     page = min(page, pages)
-    items = rows("""SELECT c.*,p.title,t.author AS target,v.id AS visible
+    items = rows("""SELECT c.*,p.title,t.author AS target,v.id AS visible,n.mode,n.label
         FROM comments c LEFT JOIN posts p ON p.id=c.post_id
         LEFT JOIN comments t ON c.reply_to_id=t.id LEFT JOIN visible_comments v ON v.id=c.id
+        LEFT JOIN nickname_labels n ON n.guest_key=lower(c.author) AND c.member_id IS NULL AND NOT c.blogger
         WHERE c.state=%s ORDER BY c.id DESC LIMIT 20 OFFSET %s""", state, (page-1)*20)
     return render_template("review.html", items=items, counts=counts, state=state,
                            page=page, pages=pages, settings=one("SELECT * FROM discussion_settings"))

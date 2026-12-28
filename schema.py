@@ -21,3 +21,12 @@ sa.Table("note_photos",metadata,
 sa.Table("profile_covers",metadata,
     sa.Column("member_id",sa.Integer,sa.ForeignKey("members.id",ondelete="CASCADE"),primary_key=True),
     sa.Column("photo",sa.LargeBinary,nullable=False))
+
+sa.Table("nickname_rules", metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("member_id", sa.Integer, sa.ForeignKey("members.id", ondelete="CASCADE"), unique=True),
+    sa.Column("guest_key", sa.Text, unique=True),
+    sa.Column("mode", sa.Text, nullable=False),
+    sa.CheckConstraint("num_nonnulls(member_id,guest_key)=1"),
+    sa.CheckConstraint("mode IN ('normal','hidden','violation')"))
+metadata.tables["alerts"].append_column(sa.Column("sender_id", sa.Integer, sa.ForeignKey("members.id", ondelete="SET NULL")))
