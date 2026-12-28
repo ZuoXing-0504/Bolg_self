@@ -52,6 +52,10 @@ def save_image(upload, optimize):
     key = secrets.token_hex(16)
     filename = re.split(r"[/\\]",upload.filename or "")[-1].replace("\x00","")[:120] or "图片"
     with g.db:
+        g.db.lock()
+        present=g.db.execute("SELECT key FROM images WHERE content=%s LIMIT 1",(raw,)).fetchone()
+        if present:
+            return url_for("image",key=present[0])
         g.db.execute("INSERT INTO images VALUES(%s,%s,%s)",(key,mime,raw))
         g.db.execute("INSERT INTO image_info VALUES(%s,%s,%s,%s,%s)",
                      (key,filename,width,height,datetime.now(timezone.utc).isoformat()))

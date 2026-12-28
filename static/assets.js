@@ -19,9 +19,12 @@
   }
   upload.onclick = () => file.click()
   file.onchange = async () => {
-    const image = file.files[0]
-    if (!image) return
+    const files = Array.from(file.files)
     file.value = ''
+    for (const image of files) if (!await uploadOne(image)) return
+    if (!writer && files.length) location.assign('/studio/files')
+  }
+  async function uploadOne(image) {
     if (image.size >= 5 * 1024 * 1024) {
       status.textContent = '请选择小于 5 MB 的图片。'
       return
@@ -37,10 +40,7 @@
       if (response.status === 413) throw Error('文件过大，请压缩到 5 MB 以内。')
       const result = await response.json().catch(() => ({}))
       if (!response.ok || !result.url) throw Error(result.error || '上传失败，请刷新后重试。')
-      if (!writer) {
-        location.assign('/studio/files')
-        return
-      }
+      if (!writer) return true
       updateCover(result.url)
       status.textContent = '已上传至素材库并选为封面。'
     } catch (error) {
@@ -49,7 +49,35 @@
       loading = upload.disabled = false
     }
   }
-  if (!writer) return
+  if (!writer) {
+    document.querySelector('#batch')?.addEventListener('submit',e=>{
+      if(!document.querySelector('.pick-file input:checked')){
+        notifyUser('请先选择素材')
+        e.preventDefault()
+      } else if(e.submitter.value==='remove'&&!confirm('永久删除选中的未引用图片？'))e.preventDefault()
+    })
+    return
+  }
+  const crop=document.querySelector('#crop-sheet')
+  const canvas=crop.querySelector('canvas')
+  function draw(){
+    const w=preview.naturalWidth,h=preview.naturalHeight
+    const k=Math.max(canvas.width/w,canvas.height/h)*document.querySelector('#scale').value/100
+    const x=(canvas.width-w*k)*document.querySelector('#pan-x').value/100
+    const y=(canvas.height-h*k)*document.querySelector('#pan-y').value/100
+    const ctx=canvas.getContext('2d')
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(preview,x,y,w*k,h*k)
+  }
+  document.querySelector('#crop-cover').onclick=async()=>{
+    try {await preview.decode();draw();crop.showModal()} catch {notifyUser('封面暂不可用')}
+  }
+  crop.oninput=draw
+  document.querySelector('#cancel-crop').onclick=()=>crop.close()
+  document.querySelector('#apply-crop').onclick=()=>{
+    crop.close()
+    canvas.toBlob(blob=>uploadOne(new File([blob],'裁切封面.webp',{type:'image/webp'})),'image/webp',.94)
+  }
   writer.addEventListener('submit', event => {
     if (loading) {
       event.preventDefault()

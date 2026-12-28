@@ -2,9 +2,11 @@
 {% block content %}<main class="page"><a class="back" href="/studio">← 写作台</a>
 <h1>{{ '编辑文章' if post else '写文章' }}</h1>
 {% if autosaved %}<p class="notice">有自动保存的内容 · {{ autosaved.saved[:16] }} <a class="back" href="?recover=1">载入</a></p>{% endif %}
-{% if saved %}<details class="settings"><summary>自动草稿 · {{ saved|length }}</summary>{% for d in saved %}<a class="row" href="?workspace={{ d.token }}">{{ d.title or '未命名' }} · {{ d.saved[:19]|replace('T',' ') }}</a>{% endfor %}</details>{% endif %}
+{% if saved %}<details class="settings"><summary>自动草稿 · {{ saved|length }}</summary>{% for d in saved %}<a class="row" href="?workspace={{ d.token }}">{{ d.title or '未命名' }} · {{ d.saved[:19]|replace('T',' ') }}</a>
+<form method="post" action="/studio/discard"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="pid" value="{{ post.id if post else 0 }}">
+<button name="token" value="{{ d.token }}" class="ghost" data-discard>删除自动稿</button></form>{% endfor %}</details>{% endif %}
 {% if history %}<details><summary>历史版本 · 载入后手动保存才会生效</summary>
-{% for v in history %}<a class="row" href="?rev={{ v.id }}">{{ v.saved[:16] }}　{{ v.title }}</a>{% endfor %}</details>{% endif %}
+{% for v in history %}<a class="row" href="?rev={{ v.id }}">{{ v.saved[:16] }}　{{ v.title }}</a><a class="back" href="/studio/compare/{{ v.id }}">比较变化</a>{% endfor %}</details>{% endif %}
 <form method="post" id="writer" data-slot="{{ post.id if post else 0 }}">
 <input type="hidden" name="workspace" value="{{ workspace }}">
 <input type="hidden" name="base" value="{{ post.updated_at if post else '' }}">
@@ -18,14 +20,18 @@
 <img id="cover-preview" src="{{ cover_url(choice) }}" alt="首页封面预览">
 <div><strong>文章封面</strong><small>首页居中裁切，建议使用 1.9∶1 的横图</small>
 <div class="actions"><button type="button" id="choose-file">上传封面</button>
-<button type="button" class="ghost" id="choose-cover">从素材库选择</button></div>
+<button type="button" class="ghost" id="choose-cover">从素材库选择</button>
+<button type="button" class="ghost" id="crop-cover">裁切封面</button></div>
 <small id="asset-status" role="status"></small></div></div>
 <label>摘要<input name="summary" value="{{ draft.summary or '' }}" placeholder="留空时截取正文开头" maxlength="150"></label>
-<div class="split"><button type="button" id="toggle-preview" class="ghost">实时预览</button>
+<div class="edit-space"><div class="split"><button type="button" id="toggle-preview" class="ghost">实时预览</button>
 <small id="saved" role="status"></small></div>
 <div id="save-issue" hidden class="notice" role="alert"><p></p><a target="_blank" rel="noopener" href="{{ request.path }}">打开最新版 ↗</a>　<button type="button" class="ghost" id="copy-draft">复制正文</button></div>
-<label>正文（Markdown）<textarea rows="16" name="body" required>{{ draft.body or '' }}</textarea></label>
-<article id="preview" hidden></article><label>插入图片（PNG、JPG、WebP，单张小于 5 MB）<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<div class="tools">
+{% for key,name in [('heading','标题'),('bold','加粗'),('link','链接'),('code','代码'),('table','表格'),('image','图片'),('full','全屏')] %}
+<button type="button" class="ghost" data-tool="{{ key }}">{{ name }}</button>{% endfor %}<small id="word-count"></small></div>
+<div class="writing"><label>正文（Markdown）<textarea rows="16" name="body" required>{{ draft.body or '' }}</textarea></label>
+<article id="preview" hidden></article></div><small>支持粘贴或拖入图片 · Ctrl / ⌘ + S 保存自动稿</small></div><label>插入图片（PNG、JPG、WebP，单张小于 5 MB）<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
 <label class="pin"><input type="checkbox" name="pinned" value="1" {{ 'checked' if pinned }}> 首页置顶</label>
 {% if not post or not post.published %}<label>定时发布（北京时间）<input type="datetime-local" name="due" value="{{ due }}"></label>
 <small>选择时间后点击“定时发布”。保存草稿会取消已有定时任务。</small>{% endif %}
@@ -36,6 +42,11 @@
 {% if post %}<a href="/studio/export/{{ post.id }}.md">导出 Markdown</a><button name="action" value="delete" class="danger" formnovalidate>移入回收站</button>{% endif %}
 </div></form>
 <input type="file" id="asset-file" hidden accept="image/jpeg,image/png,image/webp" data-csrf="{{ csrf }}">
+<dialog class="sheet" id="crop-sheet"><h2>调整封面</h2><canvas width="1520" height="800"></canvas>
+<label>缩放<input type="range" min="100" max="300" value="100" id="scale"></label>
+<label>水平焦点<input type="range" min="0" max="100" value="50" id="pan-x"></label>
+<label>垂直焦点<input type="range" min="0" max="100" value="50" id="pan-y"></label>
+<div class="actions"><button id="apply-crop">另存为新封面</button><button class="ghost" id="cancel-crop">取消</button></div></dialog>
 <dialog id="cover-library" aria-labelledby="cover-title">
 <div class="split"><h2 id="cover-title">选择封面</h2><button aria-label="关闭素材库" type="button" class="ghost" id="close-library">关闭</button></div>
 <div class="library assets">{% for value,name in builtin_covers.items() %}

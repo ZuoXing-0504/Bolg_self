@@ -14,6 +14,11 @@
 <div class="stats">{% for label,num in metrics %}<div>{{ label }}<strong>{{ num }}</strong></div>{% endfor %}</div>
 <h2>近 14 天浏览量</h2>
 <div class="trend">{% for day,num in series %}<div title="{{ day }} · {{ num }}">{{ num }}<progress max="{{ peak }}" value="{{ num }}"></progress><small>{{ day[-2:] }}</small></div>{% endfor %}</div>
+<div class="insights"><section><h2>热门文章</h2>
+{% for p in top %}<a class="split" href="/post/{{ p.id }}"><span>{{ p.title }}</span><strong>{{ p.hits }}</strong></a>{% else %}暂无浏览记录{% endfor %}</section>
+<section><h2>近 14 天</h2><div class="split">新增用户<strong>{{ new_users }}</strong></div>
+{% for name,count in sources %}<div class="split">{{ name }}<strong>{{ count }}</strong></div>{% endfor %}</section></div>
+<h2>待处理</h2><div class="actions">{% for name,link,count in queue %}<a class="ghost" href="{{ link }}">{{ name }} · {{ count }}</a>{% endfor %}</div>
 <h2 id="articles">文章管理</h2>
 <details class="settings"><summary>导入 Markdown</summary>
 <form method="post" action="/studio/import" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">

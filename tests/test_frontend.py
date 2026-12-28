@@ -29,3 +29,23 @@ class Frontend(DatabaseTest):
         self.assertEqual(self.client.get("/post/1/qr.png").mimetype,"image/png")
         self.assertEqual(self.client.get("/post/999999/qr.png").status_code,404)
         self.assertIn("沉浸阅读",self.client.get("/post/1").text)
+
+
+    def test_library_batch(self):
+        from io import BytesIO
+        from pathlib import Path
+        with TemporaryDirectory() as tmp:
+            editor=self.app_for(tmp,editor=True).test_client()
+            editor.get("/write")
+            with editor.session_transaction() as session:
+                csrf=session["csrf"]
+            def upload():
+                return editor.post("/upload",data=dict(csrf=csrf,purpose="cover",
+                    image=(BytesIO(Path("static/lake.webp").read_bytes()),"lake.webp"))).json["url"]
+            url=upload()
+            self.assertEqual(url,upload())
+            key=url.split("/")[-1]
+            editor.post("/studio/media",data=dict(keys=key,action="label",csrf=csrf,label="风景"))
+            self.assertIn("lake.webp",editor.get("/studio/files?q=风景").text)
+            editor.post("/studio/media",data=dict(keys=key,action="remove",csrf=csrf))
+            self.assertEqual(editor.get(url).status_code,404)

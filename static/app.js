@@ -3,11 +3,11 @@ const body = document.querySelector('textarea[name=body]')
 document.querySelector('.danger')?.addEventListener('click', e => {
   if (!confirm('将这篇文章移入回收站？')) e.preventDefault()
 })
-file?.addEventListener('change', async () => {
-  if (!file.files.length) return
+async function insertPhoto(photo) {
+  if (!photo) return
   const data = new FormData()
   data.append('csrf', file.form.elements.csrf.value)
-  data.append('image', file.files[0])
+  data.append('image', photo)
   const buttons = file.form.querySelectorAll('button')
   buttons.forEach(b => b.disabled = true)
   try {
@@ -23,7 +23,8 @@ file?.addEventListener('change', async () => {
     file.value = ''
     buttons.forEach(b => b.disabled = false)
   }
-})
+}
+file?.addEventListener('change',()=>insertPhoto(file.files[0]))
 
 const writer = document.querySelector('#writer')
 if (writer) {
@@ -61,7 +62,7 @@ if (writer) {
     e.target.textContent = preview.hidden ? '实时预览' : '关闭预览'
     render()
   }
-  writer.addEventListener('input', () => {
+  function autosave(delay=650) {
     dirty = true
     try { sessionStorage.setItem(cacheKey, JSON.stringify(Object.fromEntries(
       fields.map(key => [key,writer.elements[key][key === 'pinned' ? 'checked' : 'value']])))) } catch {}
@@ -81,7 +82,41 @@ if (writer) {
           }
         } catch { saved.textContent = '自动保存失败，请手动保存' }
       })
-    }, 650)
+    }, delay)
+  }
+  writer.addEventListener('input',()=>autosave())
+  const count=document.querySelector('#word-count')
+  const recount=()=>count.textContent=body.value.replace(/\s/g,'').length+' 字'
+  body.addEventListener('input',recount)
+  recount()
+  for(const type of ['drop','paste','dragover']) body.addEventListener(type,e=>{
+    const source=e.dataTransfer||e.clipboardData
+    if (!source?.types.includes('Files')) return
+    e.preventDefault()
+    if(type!=='dragover') insertPhoto(source.files[0])
+  })
+  const space=document.querySelector('.edit-space')
+  function fullscreen(){
+    space.classList.toggle('expanded')
+    space.querySelector('[data-tool=full]').textContent=space.classList.contains('expanded')?'退出全屏':'全屏'
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && space.classList.contains('expanded')) fullscreen()
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='s'){e.preventDefault();autosave(0)}
+  })
+  document.querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{
+    const key=btn.dataset.tool
+    if(key==='image')return file.click()
+    if(key==='full')return fullscreen()
+    const t=body.value.slice(body.selectionStart,body.selectionEnd)||'文字'
+    const block={heading:'\n## '+t+'\n',bold:'**'+t+'**',link:'['+t+'](https://)',
+      table:'\n| 标题 | 标题 |\n| --- | --- |\n| 内容 | 内容 |\n',code:'\n~~~python\n'+t+'\n~~~\n'}
+    body.setRangeText(block[key],body.selectionStart,body.selectionEnd,'end')
+    body.dispatchEvent(new Event('input',{bubbles:true}))
+    body.focus()
+  })
+  document.querySelectorAll('[data-discard]').forEach(btn=>btn.onclick=e=>{
+    if(!confirm('删除这份自动草稿？'))e.preventDefault()
   })
   window.addEventListener('beforeunload', e => {
     if (dirty) { e.preventDefault(); e.returnValue = true }

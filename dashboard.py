@@ -1,4 +1,5 @@
 """Shared administration views, image references and activity counters."""
+from urllib.parse import urlsplit
 from datetime import date, timedelta
 from flask import Blueprint, abort, g, request, flash, redirect, render_template
 
@@ -20,6 +21,13 @@ def record(response,stamp):
         with g.db:
             g.db.execute("""INSERT INTO visits VALUES(%s,1)
                 ON CONFLICT(day) DO UPDATE SET hits=visits.hits+1""",(stamp[:10],))
+            try:
+                host=urlsplit(request.referrer or "").hostname
+            except ValueError:
+                host=None
+            source="直接或未知" if not host else "站内" if host==request.host.split(":")[0] else "外部链接"
+            g.db.execute("""INSERT INTO traffic VALUES(%s,%s,1)
+                ON CONFLICT(day,source) DO UPDATE SET hits=traffic.hits+1""",(stamp[:10],source))
             if request.endpoint=="article":
                 g.db.execute("""INSERT INTO post_views VALUES(%s,1)
                     ON CONFLICT(post_id) DO UPDATE SET hits=post_views.hits+1""",(request.view_args["pid"],))
@@ -41,7 +49,15 @@ def stats(today):
     metrics = [("今日浏览",series[-1][1])]
     for title,source in [("已发布","posts WHERE published=true"),("注册用户","members"),("公开评论","visible_comments")]:
         metrics.append((title,g.db.execute("SELECT count(*) FROM "+source).fetchone()[0]))
-    return dict(metrics=metrics,series=series,peak=max(1,max(v for _,v in series)))
+    top=g.db.execute("""SELECT p.id,p.title,v.hits FROM post_views v JOIN posts p ON p.id=v.post_id
+        WHERE published ORDER BY hits DESC LIMIT 5""").fetchall()
+    sources=g.db.execute("SELECT source,sum(hits) FROM traffic WHERE day>=%s GROUP BY source ORDER BY 2 DESC",(days[0],)).fetchall()
+    queue=[]
+    for label,link,table in [("评论","/admin/comments","comments"),("投稿与动态","/admin/entries","entries"),
+                             ("举报","/admin/reports","reports"),("动态评论","/admin/reports","note_comments")]:
+        queue.append((label,link,g.db.execute(f"SELECT count(*) FROM {table} WHERE state='pending'").fetchone()[0]))
+    new_users=g.db.execute("SELECT count(*) FROM members WHERE joined>=%s",(days[0],)).fetchone()[0]
+    return dict(top=top,sources=sources,new_users=new_users,queue=queue,metrics=metrics,series=series,peak=max(1,max(v for _,v in series)))
 
 
 @panel.get("/studio/logs")
@@ -62,9 +78,10 @@ def files():
     page = min(1000000,max(1,request.args.get("page",1,type=int)))
     q = request.args.get("q","").strip()[:120]
     items = g.db.execute(f"""SELECT images.key,mime,length(content) AS size,
-        coalesce(filename,images.key) AS name,width,height,({REFERENCED}) AS used
-        FROM images LEFT JOIN image_info ON images.key=image_key
-        WHERE strpos(lower(coalesce(filename,images.key)),lower(%s))>0
+        coalesce(filename,images.key) AS name,width,height,coalesce(l.label,'') AS label,
+        (SELECT string_agg(title,'、') FROM posts WHERE cover='/media/'||images.key OR strpos(body,'/media/'||images.key)>0) AS titles,({REFERENCED}) AS used
+        FROM images LEFT JOIN image_info ON images.key=image_info.image_key LEFT JOIN media_labels l ON images.key=l.image_key
+        WHERE strpos(lower(coalesce(filename,images.key)||' '||coalesce(l.label,'')),lower(%s))>0
         ORDER BY added DESC NULLS LAST,images.key LIMIT 25 OFFSET %s""",(q,(page-1)*24)).fetchall()
     if request.args.get("pick")=="1":
         return {"items":[{"url":"/media/"+r["key"],"name":r["name"]} for r in items[:24]],
@@ -81,3 +98,43 @@ def remove(key):
             abort(409)
     flash("已删除未引用图片。")
     return redirect("/studio/files")
+
+
+@panel.post("/studio/media")
+def media_action():
+    keys=list(dict.fromkeys(request.form.getlist("keys")))
+    action=request.form.get("action")
+    if not 1<=len(keys)<=24 or action not in ("remove","label"):
+        abort(400)
+    affected=0
+    with g.db:
+        g.db.lock()
+        for key in keys:
+            if action=="remove":
+                affected+=g.db.execute(f"DELETE FROM images WHERE key=%s AND NOT ({REFERENCED})",(key,)).rowcount
+            else:
+                affected+=g.db.execute("""INSERT INTO media_labels SELECT key,%s FROM images WHERE key=%s
+                    ON CONFLICT(image_key) DO UPDATE SET label=excluded.label""",
+                    (request.form.get("label","").strip()[:40],key)).rowcount
+    flash(f"已处理 {affected} 张，删除时自动跳过已引用图片。")
+    return redirect("/studio/files")
+
+
+@panel.post("/studio/discard")
+def discard():
+    with g.db:
+        g.db.execute("DELETE FROM workspaces WHERE token=%s",(request.form["token"],))
+    flash("已移除自动草稿。")
+    return redirect("/write/"+str(request.form.get("pid",type=int)) if request.form.get("pid",type=int) else "/write")
+
+
+@panel.get("/studio/compare/<int:rid>")
+def compare(rid):
+    import difflib
+    item=g.db.execute("""SELECT r.body AS previous,p.body,p.id FROM revisions r JOIN posts p ON p.id=r.post_id
+        WHERE r.id=%s""",(rid,)).fetchone()
+    if not item:
+        abort(404)
+    diff=difflib.unified_diff(item["previous"].splitlines(),item["body"].splitlines(),
+                              fromfile="历史正文",tofile="当前正文",lineterm="")
+    return render_template("compare.html",pid=item["id"],rid=rid,diff=diff)

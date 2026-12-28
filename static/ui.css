@@ -80,3 +80,22 @@ pre.folded{max-height:21em}
 .reader .toc:not([open]) summary{font-size:0}
 .reader .toc:not([open]) summary:after{content:"目录";font-size:14px}
 }
+
+
+.tools,.insights{display:flex;flex-wrap:wrap;gap:8px}
+.tools{align-items:center;margin:16px 0 0}
+.tools button{font-size:14px;padding:6px 12px}
+.tools small{margin-left:auto;color:var(--soft)}
+.insights section{flex:1 1 240px;min-width:0}
+.insights .split{border-bottom:1px solid var(--line);padding:9px 0;font-size:14px}
+.edit-space.expanded{position:fixed;inset:0;z-index:20;background:var(--paper);padding:4vh 5vw;overflow:auto}
+.expanded textarea{height:65vh}
+#preview{min-width:0;max-height:65vh;overflow:auto;padding:0 12px}
+@media(min-width:960px){.writing:has(#preview:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:18px}}
+.delta{white-space:pre-wrap}
+.delta .plus{color:#a9e1a9}
+.delta .minus{color:#ffaea2}
+#batch input{width:auto;max-width:100%}
+.pick-file{display:flex;align-items:center;gap:8px;margin:0}
+.pick-file input{width:auto;margin:0}
+#crop-sheet canvas{width:100%;margin:8px auto}

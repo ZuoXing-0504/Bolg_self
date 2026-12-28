@@ -1,0 +1,6 @@
+{% extends "panel.html" %}{% block content %}<main class="page">
+<a class="back" href="/write/{{ pid }}">← 返回编辑</a><h1>正文变化</h1>
+<p>减号代表历史内容，加号代表当前内容。</p>
+<pre class="delta">{% for line in diff %}<span class="{{ 'plus' if line.startswith('+') else 'minus' if line.startswith('-') }}">{{ line }}</span>
+{% else %}正文一致{% endfor %}</pre>
+<a href="/write/{{ pid }}?rev={{ rid }}" class="button">载入历史版本</a></main>{% endblock %}
