@@ -73,6 +73,23 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
     if editor:
         app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
 
+    def problem(error):
+        title, hint = {
+            400: ("请检查填写的内容","输入有误或页面已过期，请返回检查。"),
+            403: ("暂时无法访问","请检查登录状态和访问权限，重新登录后再试。"),
+            404: ("没有找到这一页","文章可能已移走或暂未公开，试试从归档里找找。"),
+            409: ("内容已发生变化","请保留当前修改，核对最新版本后再保存。"),
+            413: ("文件过大","请压缩图片后再上传。"),
+            429: ("操作太频繁","稍等片刻再试。"),
+            500: ("服务暂时不可用","请稍后再试。"),
+        }[error.code]
+        if request.accept_mimetypes.best=="application/json":
+            return {"error":hint},error.code
+        return app.jinja_env.get_template("problem.html").render(code=error.code,title=title,hint=hint),error.code
+
+    for code in (400,403,404,409,413,429,500):
+        app.register_error_handler(code,problem)
+
     @app.before_request
     def before():
         if editor and request.remote_addr not in {"127.0.0.1", "::1", "localhost"}:
@@ -120,6 +137,8 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
     @app.context_processor
     def common():
         needs_token = web or editor
+        if not hasattr(g,"db") or request.endpoint=="static":
+            return {}
         return dict(site=g.db.execute("SELECT * FROM site WHERE id=1").fetchone(),
                     editor=g.editor, web=web, year=now()[:4],
                     csrf=session.setdefault("csrf", secrets.token_hex(32)) if needs_token else "")

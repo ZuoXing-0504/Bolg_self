@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="generator" content="Folio 3.5">
+<meta name="generator" content="Folio 3.6">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
@@ -20,11 +20,13 @@
 <link rel="stylesheet" href="/static/reading.css?v=25">
 <script src="/static/reading.js?v=24" defer></script>
 <link rel="icon" href="/static/mark.svg">
-<script src="/static/app.js?v=26" defer></script>
-<script src="/static/community.js" defer></script>
+<script src="/static/app.js?v=36" defer></script>
+<script src="/static/community.js?v=36" defer></script>
 {% if editor %}<link rel="stylesheet" href="/static/assets.css"><script defer src="/static/assets.js"></script>{% endif %}
+<link rel="stylesheet" href="/static/ui.css?v=36">
+<script src="/static/ui.js?v=36" defer></script>
 </head>
-<body id="top">
+<body id="top"><div id="feedback" hidden role="status" aria-live="polite"></div>
 <header><div class="wrap bar">
 <a class="brand" href="/"><img width="38" height="38" src="/static/mark.svg" alt="">{{ site.name }}</a>
 <nav>

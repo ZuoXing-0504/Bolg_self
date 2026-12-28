@@ -1,0 +1,7 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }} · {{ code }}</title><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/ui.css?v=36"></head>
+<body><main class="page problem"><img src="/static/mark.svg" width="48" alt="">
+<small>{{ code }}</small><h1>{{ title }}</h1><p>{{ hint }}</p>
+<div class="actions"><a class="button" href="/">返回首页</a><a class="back" href="/archive">文章归档</a>
+{% if code==403 %}<a href="/signin">重新登录</a>{% endif %}</div></main></body></html>

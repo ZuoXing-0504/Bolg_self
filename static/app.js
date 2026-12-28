@@ -99,12 +99,34 @@ if (writer) {
     clearTimeout(timer)
     generation++
     await saving
-    const action = document.createElement('input')
-    action.type = 'hidden'
-    action.name = 'action'
-    action.value = e.submitter?.value || 'draft'
-    writer.append(action)
-    dirty = false
-    writer.submit()
+    const issue=document.querySelector('#save-issue')
+    const data=new FormData(writer)
+    data.set('action',e.submitter?.value || 'draft')
+    const buttons=writer.querySelectorAll('button[type=submit],button[name=action]')
+    buttons.forEach(b=>b.disabled=true)
+    const checkpoint=generation
+    try {
+      const response=await fetch(location.pathname,{method:'POST',body:data,headers:{Accept:'application/json'}})
+      if (!response.ok || !response.redirected) {
+        if (response.status===409) throw Error('文章已在其他窗口更新。请先复制正文，再与最新版比较。')
+        if (response.status===403) throw Error('登录已过期，请在新窗口重新登录。')
+        const message=response.headers.get('Content-Type')?.includes('json') ? (await response.json()).error : ''
+        throw Error(message || '保存失败，请检查标题、标签、时间和正文。')
+      }
+      if (generation!==checkpoint) throw Error('上一版已保存，提交期间有新修改，请复制后核对。')
+      dirty=false
+      try { sessionStorage.removeItem(cacheKey) } catch {}
+      location.assign(response.url+(data.get('action')==='schedule'?'#articles':''))
+    } catch (error) {
+      dirty=true
+      issue.hidden=false
+      issue.querySelector('p').textContent=error instanceof TypeError ? '未能确认保存结果。请检查网络并核对最新版。' : error.message
+      issue.scrollIntoView({block:'center'})
+      buttons.forEach(b=>b.disabled=false)
+    }
   })
+  document.querySelector('#copy-draft').onclick=async()=>{
+    try { await navigator.clipboard.writeText(body.value); notifyUser('正文已复制') }
+    catch { body.focus(); body.select(); notifyUser('请手动复制选中的内容') }
+  }
 }

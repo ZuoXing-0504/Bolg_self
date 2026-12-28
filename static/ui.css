@@ -1,0 +1,26 @@
+[hidden]{display:none!important}
+:root{--muted:color-mix(in srgb,var(--ink) 5%,var(--paper));--accent:#b33b27}
+:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.card img,.hero,.assets img{background-color:var(--muted)}
+.card img{transition:opacity .35s,transform .3s}
+.card img.awaiting{opacity:.35}
+#theme{width:44px;min-height:44px;border-radius:50%}
+#theme:hover{background:var(--muted)}
+#feedback{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:10px;max-width:90%;width:max-content;box-shadow:0 6px 25px #0002}
+.problem{padding-top:10vh;background:url(/static/hero.webp) center bottom/contain no-repeat}
+.problem small{display:block;color:var(--accent);letter-spacing:.2em;margin:24px 0}
+.problem .actions{margin-top:28px;padding-bottom:35%}
+h1,.card h2{text-wrap:balance}
+[data-theme=dark] .card img{filter:brightness(.86)}
+[data-theme=dark] :is(.quiet,.comment-actions button,.meta){color:var(--soft)}
+@media(max-width:820px){
+.bar{height:auto;padding:10px 0;row-gap:0}
+nav{display:flex;justify-content:space-evenly;gap:0}
+nav a,.comment-actions button,.comment-actions a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+nav a[aria-current]:after{bottom:1px}
+.user-nav{gap:4px}
+.comment-actions{gap:4px}
+input,textarea,select,form[role] input{font-size:16px}
+.split{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

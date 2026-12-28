@@ -70,7 +70,7 @@ area?.addEventListener('click', async e => {
       const result = await submitData('/comments/' + btn.dataset.id + '/like',data)
       btn.setAttribute('aria-pressed', String(result.liked))
       btn.querySelector('span').textContent = result.count
-    } catch (err) { alert(err.message) }
+    } catch (err) { notifyUser(err.message) }
     finally { btn.disabled = false }
   }
 })
