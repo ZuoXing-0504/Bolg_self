@@ -167,7 +167,8 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
             AND (%s='' OR EXISTS(SELECT 1 FROM tags t WHERE t.post_id=p.id AND t.label=%s))
             ORDER BY coalesce(pub.pinned,false) DESC,published_at DESC,p.id DESC LIMIT 7 OFFSET %s""",category,category,q,tag,tag,(page-1)*7)
         total = posts[0]["total"] if posts else 0
-        return render_template("home.html",posts=posts,cats=cats,q=q,category=category,
+        links = reading.social_links(community.one("SELECT bio FROM site")[0])
+        return render_template("home.html",links=links,posts=posts,cats=cats,q=q,category=category,
                                page=page,total=total,labels=labels,tag=tag,pages=(total+6)//7)
 
     @app.get("/archive")

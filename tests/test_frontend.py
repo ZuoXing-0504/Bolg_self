@@ -15,3 +15,11 @@ class Frontend(DatabaseTest):
             self.assertIn("没有找到这一页",response.text)
         self.assertEqual(self.client.post("/write",headers={"Accept":"application/json"}).status_code,403)
         self.assertIn("文章归档 ·",self.client.get("/archive").text)
+
+
+    def test_search_and_profile(self):
+        from reading import social_links
+        self.assertEqual(social_links('[主页](https://example.com "首页")'),[("主页","https://example.com")])
+        self.assertFalse(social_links("[普通链接](https://example.com)"))
+        self.assertNotIn('<img onerror=',self.client.get('/?q=<img onerror=x>').text)
+        self.assertIn('RSS 订阅',self.client.get("/").text)

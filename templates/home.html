@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% block title %}{{ ('搜索「' ~ q ~ '」 · ') if q }}{{ site.name }}{% endblock %}
 {% block main %}
 <main class="wrap">
-<section class="hero">
-<div><h1>{{ site.name }}</h1><p>{{ site.subtitle }}</p></div>
+<section class="hero mountain">
+<div><h1>{{ site.name }}</h1><p>{{ site.subtitle }}</p><div class="signature"><a href="/about">认识我 ↗</a>{% for title,url in links %}<a href="{{ url }}" rel="me noopener">{{ title }} ↗</a>{% endfor %}</div></div>
 </section>
 <section id="posts">
 <div class="filters"><div class="categories">
@@ -21,7 +22,8 @@
 {% if tag %}<a href="{{ url_for('home',category=category or none,q=q or none) }}#posts">清除标签 ×</a>{% endif %}
 {% for t in labels %}<a class="{{ 'selected' if tag==t.label }}" href="{{ url_for('home',tag=t.label,category=category or none,q=q or none) }}#posts">#{{ t.label }}</a>{% endfor %}</div>{% endif %}
 <div class="section-line"><h2>{{ '搜索结果' if q else category or '文章集' }}</h2><small>{{ total }} 篇</small></div>
-<div class="grid collection">
+{% if q %}<p class="query-note">「{{ q }}」的搜索结果　<a class="back" href="/#posts">清除筛选</a></p>{% endif %}
+<div class="grid collection count-{{ posts|length }}" data-query="{{ q }}">
 {% for p in posts %}
 <a class="card" href="/post/{{ p.id }}">
 <img decoding="async" src="{{ cover_url(p.cover) }}" alt=""{% if loop.index>3 %} loading="lazy"{% endif %}>
@@ -29,7 +31,7 @@
 <h2>{{ p.title }}</h2>
 <p>{{ p.summary }}</p><small>{{ p.hits }} 次阅读　·　{{ p.comments }} 条评论</small></div>
 </a>
-{% else %}<p>没有找到文章。<a href="/">返回首页</a></p>{% endfor %}
+{% else %}<p class="empty">没有匹配的文章。<a class="back" href="/#posts">查看全部文章</a></p>{% endfor %}
 </div>
 {% if pages>1 or page>1 %}<div class="pager">
 {% if page>1 %}<a href="{{ url_for('home',page=page-1,q=q or none,tag=tag or none,category=category or none) }}#posts">← 上一页</a>{% endif %}

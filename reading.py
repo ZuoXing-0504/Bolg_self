@@ -72,3 +72,16 @@ def discovery(app):
             for key,value in [("title",p["title"]),("description",p["summary"]),("link",link),("guid",link)]:
                 ET.SubElement(item,key).text = value
         return Response(ET.tostring(root,encoding="utf-8"),mimetype="application/rss+xml")
+
+def social_links(bio):
+    """Use short, explicit profile links in the first paragraph of About."""
+    links=[]
+    for token in markdown.parse((bio or "").split("\n\n",1)[0]):
+        children=token.children or []
+        for i,t in enumerate(children[:-1]):
+            if t.type=="link_open":
+                href=t.attrGet("href")
+                label=children[i+1].content.strip()
+                if t.attrGet("title")=="首页" and href.startswith("https://") and 0<len(label)<=12:
+                    links.append((label,href))
+    return links[:2]

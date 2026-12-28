@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="generator" content="Folio 3.6">
+<meta name="generator" content="Folio 3.7">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ site.name }}{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css">
@@ -23,8 +23,8 @@
 <script src="/static/app.js?v=36" defer></script>
 <script src="/static/community.js?v=36" defer></script>
 {% if editor %}<link rel="stylesheet" href="/static/assets.css"><script defer src="/static/assets.js"></script>{% endif %}
-<link rel="stylesheet" href="/static/ui.css?v=36">
-<script src="/static/ui.js?v=36" defer></script>
+<link rel="stylesheet" href="/static/ui.css?v=37">
+<script src="/static/ui.js?v=37" defer></script>
 </head>
 <body id="top"><div id="feedback" hidden role="status" aria-live="polite"></div>
 <header><div class="wrap bar">
@@ -41,5 +41,9 @@
 </div></header>
 {% if not discussion %}{% for msg in get_flashed_messages() %}<p class="wrap notice" role="status">{{ msg }}</p>{% endfor %}{% endif %}
 {% block main %}{% endblock %}
-<footer class="wrap">© {{ year }}　{{ site.name }}　<a href="/feed.xml">RSS</a>{% if web and not editor %}<a class="admin-link" href="/admin">管理登录</a>{% endif %}</footer>
+<footer class="wrap">© {{ year }}　{{ site.name }}　<a href="/about">关于</a>　<a href="/feed.xml" id="subscribe">RSS 订阅</a>
+<dialog id="rss-box" class="sheet"><form method="dialog"><button class="ghost">关闭</button></form><h2>订阅{{ site.name }}</h2>
+<p>复制地址，到你常用的 RSS 阅读器添加订阅。发布新文章后，阅读器会自动获取更新。</p>
+<input readonly aria-label="订阅地址" value="{{ url_for('feed',_external=true) }}">
+<div class="actions"><button data-copy-link>复制地址</button><a href="/feed.xml">查看 XML ↗</a></div></dialog></footer>
 </body></html>

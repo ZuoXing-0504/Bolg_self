@@ -24,3 +24,32 @@ input,textarea,select,form[role] input{font-size:16px}
 .split{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+
+.sheet{width:min(92vw,440px);border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);padding:24px}
+.sheet::backdrop{background:#10182088}
+.sheet form{float:right}
+.sheet h2{font:600 23px var(--serif);margin:8px 0 18px}
+.sheet p,.sheet .actions{margin:18px 0 0}
+.sheet input{margin-top:16px}
+.mountain .signature{width:auto;display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 0;font-size:13px}
+.signature a{border-bottom:1px solid #999}
+[data-theme=dark] .signature{color:#222}
+.query-note{margin-bottom:22px;color:var(--soft)}
+mark{background:#f9ddba;color:#73391b;padding:0 2px}
+.archive small{margin-left:auto;color:var(--soft);flex:none}
+.collection .empty{grid-column:1/-1}
+@media(min-width:800px){
+.collection:is(.count-2,.count-3){grid-template-columns:repeat(2,minmax(0,1fr))}
+.collection.count-2 .card:first-child{display:block;grid-column:auto;padding:0;border:0}
+.collection.count-2 .card:first-child .meta{margin-top:18px}
+.collection.count-2 .card h2,.collection.count-2 .card:first-child h2{font:600 24px/1.5 var(--serif)}
+}
+@media(max-width:650px){
+.mountain.hero{aspect-ratio:2.1;min-height:150px;padding:8px 0;align-items:flex-start;background-size:auto 80%}
+.mountain .signature{margin-top:6px;font-size:12px}
+.mountain.hero>div{width:64%}
+.mountain .signature a{background:#ffffffc9;color:#222}
+.filters{margin:14px 0;gap:10px}
+.section-line{margin:14px 0}
+}

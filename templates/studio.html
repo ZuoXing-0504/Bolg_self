@@ -32,5 +32,5 @@
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label>博客名称<input name="name" value="{{ site.name }}" required maxlength="16"></label>
 <label>首页简介<input name="subtitle" value="{{ site.subtitle }}" maxlength="56"></label>
-<label>关于页（Markdown）<textarea rows="6" name="bio">{{ site.bio }}</textarea></label>
+<label>关于页（Markdown）<small>　首段可加个人链接，如 [GitHub](https://github.com/你的用户名 "首页")，首页最多展示两个。</small><textarea rows="6" name="bio">{{ site.bio }}</textarea></label>
 <button>保存设置</button></form></main>{% endblock %}

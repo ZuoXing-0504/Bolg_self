@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}文章归档 · {{ site.name }}{% endblock %}
-{% block main %}<main class="page"><h1>文章归档</h1>
+{% block main %}<main class="page archive"><h1>文章归档</h1><p class="quiet">共 {{ posts|length }} 篇，按发表时间排列</p>
 {% for p in posts %}
 {% if loop.changed(p.created[:4]) %}<h2>{{ p.created[:4] }}</h2>{% endif %}
-<a class="row" href="/post/{{ p.id }}"><time>{{ p.created[5:10] }}</time>{{ p.title }}</a>
-{% endfor %}</main>{% endblock %}
+<a class="row" href="/post/{{ p.id }}"><time>{{ p.created[5:10] }}</time><span>{{ p.title }}</span><small>{{ p.category }}</small></a>
+{% else %}<p class="empty">暂时没有公开文章。</p>{% endfor %}</main>{% endblock %}
