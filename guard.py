@@ -100,20 +100,19 @@ def inspect_text():
                     decision = "拦截"
                 elif level==2:
                     g.needs_review = True
-                elif request.path!="/register" and not request.form.get("confirm_text"):
+                elif not request.form.get("confirm_text"):
                     warn = True
+            excerpt = redact(value[:250])[:100]
             for rule in hits[:10]:
-                excerpt = redact(value)[:100]
                 event = one("""INSERT INTO filter_events(actor,scope,decision,rule_id,category,excerpt,batch)
                     VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",actor,scope,decision,rule["id"],rule["name"],excerpt,batch)
                 g.filter_ids.append(event[0])
-    if request.path=="/register" and not settings["observe"] and g.filter_ids and not blocked:
-        flash("昵称可能引起误解，建议调整。")
-    if blocked and request.path=="/register":
+    if (warn or blocked) and request.path=="/register":
         import mail_signup
         return render_template("member_login.html",signup=True,enabled=bool(mail_signup.settings()),
             name=request.form.get("name",""),email=request.form.get("email",""),
-            error="该昵称不符合社区规范，请修改后再提交。"),422
+            confirm_name=warn and not blocked,
+            error="该昵称不符合社区规范，请修改后再提交。" if blocked else "昵称可能引起误解，修改或确认后再注册。"),422
     if blocked:
         return reject("昵称或内容不符合社区规范，请修改后再提交。")
     if warn:
@@ -234,10 +233,12 @@ def parse_import(raw,category):
     existing = {tuple(r) for r in rows("SELECT term,kind,scope FROM filter_rules")}
     result = {}
     for i,line in enumerate(reader):
-        if not line or (not i and line[0]=="term"):
+        if not line or (not i and line==["term","kind","scope","level","category"]):
             continue
         if i>10000 or len(line) not in (1,5):
             abort(400)
+        if len(line)==5 and line[0].startswith(("'=","'+","'-","'@")):
+            line[0] = line[0][1:]
         if len(line)==1:
             line += ["contains","all","2",category]
         data = rule_values(dict(zip(("term","kind","scope","level","category"),line)),cats)
@@ -337,3 +338,7 @@ def scan():
     return render_template("scan.html",findings=findings,page=page,more=len(batch)>50,count=len(batch[:50]))
 
 panel.add_url_rule("/events","events",penalties.events,methods=["GET","POST"])
+
+import safety_center
+panel.add_url_rule("/queue","queue",safety_center.queue,methods=["GET","POST"])
+panel.add_url_rule("/overview","overview",safety_center.overview)

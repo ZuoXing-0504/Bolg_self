@@ -189,3 +189,8 @@ document.querySelector('#note-reply')?.addEventListener('submit',async e=>{
     button.disabled=false
   }
 })
+
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-safety-confirm]')
+  if (button && !confirm(button.dataset.safetyConfirm)) event.preventDefault()
+})

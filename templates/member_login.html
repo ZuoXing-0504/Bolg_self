@@ -17,6 +17,7 @@
 {% endif %}
 <label>密码<input name="password" type="password" minlength="10" maxlength="128" required autocomplete="{{ 'new-password' if signup else 'current-password' }}" placeholder="至少 10 位"></label>
 {% if signup %}<label>确认密码<input name="repeat" type="password" required autocomplete="new-password" minlength="10" maxlength="128"></label>{% endif %}
+{% if confirm_name %}<label class="check-line"><input type="checkbox" name="confirm_text" value="yes">确认使用此昵称</label>{% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <button>{{ '重设密码' if reset else '注册并登录' if signup else '登录' }}</button></form>
 {% endif %}

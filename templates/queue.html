@@ -1,0 +1,21 @@
+{% extends 'safety_base.html' %}
+{% from 'filter_fields.html' import token with context %}
+{% block safety %}
+<p class="quiet">当前规则会重新检测待审内容。通过后立即公开，拒绝后不公开。违规计次需在「拦截与违规」中单独确认。</p>
+<form method="post" class="actions" id="decisions">{{ token() }}
+<button name="action" value="approve">通过选中</button><button class="ghost" name="action" value="reject">拒绝选中</button></form>
+{% for item,key,hits,parts in cards %}
+<section class="record">
+<label class="check-line"><input form="decisions" name="select" type="checkbox" value="{{ key }}">{{ scopes[item.kind] }} · {{ item.author }} · {{ item.stamp[:16]|replace('T',' ') }}</label>
+{% if item.member_id and web %}<a class="back" href="/admin/users/{{ item.member_id }}">会员 #{{ item.member_id }} ↗</a>{% endif %}
+<small>{{ item.reason or '待审核' }}{% if item.kind=='comment' %} · {{ item.title }}{% endif %}</small>
+{% if item.parent %}<details><summary>查看回复上下文</summary><p>{{ item.parent }}</p></details>{% endif %}
+<p>{% for segment in parts %}{% if loop.index is even %}<mark>{{ segment }}</mark>{% else %}{{ segment }}{% endif %}{% endfor %}</p>
+{% if item.photo %}<img class="note-photo" loading="lazy" src="/notes/{{ item.id }}/photo.jpg" alt="待审核图片">{% endif %}
+{% for r in hits %}<div class="split"><small><mark>{{ r.term }}</mark> · {{ r.name }} · {{ levels[r.level] }}</small>
+{% if r.kind in ['contains','exact'] and r.term|length>1 %}
+<form method="post" action="/admin/safety/library">{{ token() }}<input type="hidden" name="term" value="{{ r.term }}"><input type="hidden" name="scope" value="{{ item.kind }}"><input type="hidden" name="override" value="yes"><button class="ghost" name="action" value="allow" data-safety-confirm="此词将在整个场景内例外处理，确认添加？">加入该场景白名单</button></form>
+{% endif %}</div>{% endfor %}</section>
+{% else %}<p>全部处理完毕。</p>{% endfor %}
+<div class="pager">{% if page>1 %}<a href="?page={{ page-1 }}">上一页</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">下一页</a>{% endif %}</div>
+{% endblock %}

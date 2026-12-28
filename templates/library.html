@@ -18,5 +18,5 @@
 {% for t,k,s,l,c in preview[:20] %}<p>{{ t }} · {{ kinds[k] }} · {{ scopes[s] }} · {{ levels[l] }}</p>{% endfor %}
 {% if preview %}<form method="post">{{ token() }}<textarea hidden name="raw">{{ raw }}</textarea><input type="hidden" name="category" value="{{ request.form.category }}"><button name="action" value="import">确认导入</button></form>{% endif %}{% endif %}</details>
 <details class="settings"><summary>恢复规则版本</summary><p>覆盖当前规则，保留分类和白名单。操作前建议导出。</p>
-{% for v in versions %}<form class="actions" method="post">{{ token() }}<input type="hidden" name="id" value="{{ v.id }}">#{{ v.id }} {{ v.stamp[:19] }}<button class="ghost" name="action" value="rollback">恢复此版本</button></form>{% endfor %}</details>
+{% for v in versions %}<form class="actions" method="post">{{ token() }}<input type="hidden" name="id" value="{{ v.id }}">#{{ v.id }} {{ v.stamp[:19] }}<button class="ghost" name="action" value="rollback" data-safety-confirm="确定用此版本替换当前规则？">恢复此版本</button></form>{% endfor %}</details>
 {% endblock %}

@@ -111,18 +111,7 @@ def entries_admin():
             public = action=="accept"
             if public and entry["state"]!="pending":
                 abort(409)
-            pid = None
-            if public and entry["title"]:
-                stamp = now()
-                pid = g.db.execute("""INSERT INTO posts
-                    (title,body,summary,category,created,updated_at,published_at,published,cover)
-                    VALUES(%s,%s,%s,'投稿',%s,%s,%s,true,'forest') RETURNING id""",
-                    (entry["title"],entry["content"],entry["content"][:80],stamp,stamp,stamp)).fetchone()[0]
-            state = "live" if public else "hidden"
-            g.db.execute("UPDATE entries SET state=%s,post_id=%s WHERE id=%s",(state,pid,eid))
-            label = entry["title"] or "动态"
-            alert(entry["member_id"],label+(" 已发布" if public else " 未公开"),
-                  f"/post/{pid}" if pid else "/submit")
+            decide_entry(entry,public)
         return redirect("/admin/entries")
     page = min(100000,max(1,request.args.get("page",1,type=int)))
     items = rows("""SELECT e.*,m.name,EXISTS(SELECT 1 FROM note_photos WHERE entry_id=e.id) AS has_photo FROM entries e JOIN members m ON m.id=e.member_id
@@ -140,3 +129,19 @@ def note_photo(eid):
     if not row:
         abort(404)
     return Response(row[0],mimetype="image/jpeg")
+
+
+def decide_entry(entry,public):
+    eid = entry["id"]
+    pid = None
+    if public and entry["title"]:
+        stamp = now()
+        pid = g.db.execute("""INSERT INTO posts
+            (title,body,summary,category,created,updated_at,published_at,published,cover)
+            VALUES(%s,%s,%s,'投稿',%s,%s,%s,true,'forest') RETURNING id""",
+            (entry["title"],entry["content"],entry["content"][:80],stamp,stamp,stamp)).fetchone()[0]
+    state = "live" if public else "hidden"
+    g.db.execute("UPDATE entries SET state=%s,post_id=%s WHERE id=%s",(state,pid,eid))
+    label = entry["title"] or "动态"
+    alert(entry["member_id"],label+(" 已发布" if public else " 未公开"),
+          f"/post/{pid}" if pid else "/submit")

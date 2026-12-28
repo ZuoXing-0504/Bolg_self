@@ -1,0 +1,12 @@
+{% extends 'safety_base.html' %}
+{% block safety %}
+<div class="insights">
+<section><h2>今日拦截 {{ trend[0].blocked }}</h2><p>命中 {{ trend[0].hits }} 次提交 · 禁言中 {{ stats.muted }} 人</p></section>
+<section><h2><a href="/admin/safety/queue">待审核 {{ pending[0] }} ↗</a></h2><p>其中今天提交 {{ pending[1] }} 条</p></section></div>
+<div class="split"><h2>近 {{ days }} 天</h2><div class="categories"><a href="?days=7">7 天</a><a href="?days=30">30 天</a></div></div>
+<p>人工复核 {{ stats.reviewed }} 次 · 误判率 {{ ((stats.false_hits*100/stats.reviewed)|round(1)|string+'%') if stats.reviewed else '暂无数据' }}</p>
+{% for row in trend %}<div class="split"><small>{{ row.day[5:] }}</small><meter min="0" max="{{ peak }}" value="{{ row.hits }}"></meter><small>{{ row.hits }} 命中 · {{ row.blocked }} 拦截</small></div>{% endfor %}
+<div class="insights">{% for title,items in [('规则命中排行',terms),('命中分类',distribution)] %}<section><h2>{{ title }}</h2>
+{% for r in items %}<div class="split"><span>{{ r.label }}</span><b>{{ r.n }}</b></div>{% else %}<p>暂无记录</p>{% endfor %}</section>{% endfor %}</div>
+<h2>已确认违规</h2>{% for u in users %}<a class="row" href="/admin/safety/events?actor={{ u.actor }}">{{ u.actor[:10] }} · {{ u.n }} 次 ↗</a>{% else %}<p>暂无记录</p>{% endfor %}
+{% endblock %}

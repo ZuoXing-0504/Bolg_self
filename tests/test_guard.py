@@ -83,3 +83,25 @@ class Safety(DatabaseTest):
         for i in range(7):
             result = self.post(self.guest,"/comments",post=0,nickname="小明",content="发言"+str(i))
         self.assertEqual(result.status_code,422)
+
+
+    def test_queue(self):
+        self.active()
+        path = self.base+"/queue"
+        self.post(self.user,"/submit",kind="note",content="正常")
+        self.post(self.user,"/notes/1",action="reply",content="互粉互赞")
+        self.post(self.user,"/submit",title="投稿标题",content="稿件正文")
+        self.post(self.user,"/me/profile",name="山风",bio="互粉互赞")
+        self.post(self.guest,"/comments",post=0,nickname="小明",content="互粉互赞")
+        self.post(self.user,"/submit",kind="note",content="互粉互赞")
+        self.assertEqual(self.admin.get(self.base+"/overview?days=30").status_code,200)
+        self.assertEqual(self.guest.get(path).status_code,302)
+        queue = self.admin.get(path)
+        self.assertEqual(queue.status_code,200)
+        keys = re.findall('name="select" type="checkbox" value="([^"]+)"',queue.text)
+        self.assertEqual(len(keys),5)
+        self.assertEqual(self.post(self.admin,path,action="approve",select=keys).status_code,302)
+        self.assertIn("全部处理完毕",self.admin.get(path).text)
+        self.assertIn("稿件正文",self.guest.get("/post/4").text)
+        self.assertIn("互粉互赞",self.guest.get("/people/1").text)
+        self.assertEqual(self.post(self.admin,path,action="approve",select=keys).status_code,409)
