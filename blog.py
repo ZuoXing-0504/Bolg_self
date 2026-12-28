@@ -17,6 +17,7 @@ from waitress import serve
 import community
 import mail_signup
 import user_admin
+import guard
 import dashboard
 import accounts
 import interactions
@@ -234,6 +235,7 @@ def create_app(data_dir=DATA, editor=False, web=False, url=None):
     if editor or web:
         register_editor(app, find_post)
         app.register_blueprint(dashboard.panel)
+        app.register_blueprint(guard.panel)
         app.register_blueprint(community.social)
         app.register_blueprint(community.moderation)
     return app

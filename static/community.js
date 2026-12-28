@@ -54,6 +54,10 @@ async function submitData(path, form) {
   if (r.status === 403) throw Error('页面已过期，请复制内容后刷新。')
   if (!r.headers.get('Content-Type')?.includes('application/json')) throw Error('操作失败，请稍后重试。')
   const data = await r.json()
+  if (data.confirm && !form.has('confirm_text') && confirm(data.error)) {
+    form.set('confirm_text','yes')
+    return submitData(path,form)
+  }
   if (!r.ok) throw Error(data.error)
   return data
 }
@@ -118,7 +122,7 @@ area?.addEventListener('click', async event => {
 })
 
 document.addEventListener('click', event => {
-  if (event.target.closest('[data-remove]') && !confirm('确定移除这条内容？删除动态也会删除其下的评论。')) event.preventDefault()
+  if (event.target.closest('[data-remove]') && !confirm(event.target.closest('#batch-rules')?'确定删除选中的规则？':'确定移除这条内容？删除动态也会删除其下的评论。')) event.preventDefault()
 })
 
 

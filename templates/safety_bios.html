@@ -1,0 +1,3 @@
+{% extends "safety_base.html" %}
+{% block safety %}{% for item in items %}<section class="record"><a href="/admin/users/{{ item.member_id }}">会员 #{{ item.member_id }}</a>
+<p>{{ item.bio }}</p><form class="actions" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ item.id }}"><button name="action" value="accept">通过</button><button class="ghost" name="action" value="reject">拒绝</button></form></section>{% else %}<p>没有待审简介。</p>{% endfor %}{% endblock %}

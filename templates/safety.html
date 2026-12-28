@@ -1,0 +1,22 @@
+{% extends "safety_base.html" %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro field(name,label,opts,selected) %}<label>{{ label }}<select name="{{ name }}">{% for k,v in opts.items() %}<option value="{{ k }}" {{ 'selected' if k==selected }}>{{ v }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro rule(r=none) %}<form method="post" class="guard-grid">{{ token() }}
+{% if r %}<input type="hidden" name="id" value="{{ r.id }}">{% endif %}
+<label>规则内容<input name="term" required maxlength="100" value="{{ r.term if r else '' }}"></label>
+<label>分类<select name="category">{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id==(r.category if r else 15) }}>{{ c.name }}</option>{% endfor %}</select></label>
+{{ field('scope','适用范围',scopes,r.scope) }}{{ field('kind','匹配方式',kinds,r.kind) }}{{ field('level','命中处理',levels,r.level if r else 2) }}
+<button name="action" value="save">保存规则</button></form>{% endmacro %}
+{% block safety %}
+<details class="settings"><summary>过滤设置与分类</summary>
+<p>观察模式不改变原有发布和审核流程。执行模式下，昵称命中审核规则时需换名。评论管理中的旧审核设置仍独立生效。</p>
+<form method="post" class="actions">{{ token() }}<input type="hidden" name="mode" value="{{ 'active' if config.observe else 'observe' }}"><button name="action" value="observe">{{ '切换为执行模式' if config.observe else '切换为观察模式' }}</button></form>
+<div class="actions">{% for c in categories %}<form method="post">{{ token() }}<input name="id" type="hidden" value="{{ c.id }}"><button class="ghost" name="action" value="toggle">{{ c.name }} · {{ '停用' if c.enabled else '启用' }}</button></form>{% endfor %}</div>
+<form method="post" class="actions">{{ token() }}<input name="name" placeholder="分类名称" maxlength="30" required><button name="action" value="category">新增分类</button></form></details>
+<details class="settings"><summary>新增规则</summary>{{ rule() }}</details>
+<form class="actions"><input name="q" type="search" placeholder="规则或分类" value="{{ q }}"><button>搜索</button></form>
+<form class="actions" method="post" id="batch-rules">{{ token() }}<button class="ghost" name="action" value="on">启用选中</button><button class="ghost" name="action" value="off">停用选中</button><button class="ghost" name="action" value="delete" data-remove>删除选中</button></form>
+{% for r in rules %}<section class="record"><label class="check-line"><input form="batch-rules" type="checkbox" name="ids" value="{{ r.id }}"><strong>{{ r.term }}</strong></label>
+<details><summary>{{ r.name }} · {{ scopes[r.scope] }} · {{ levels[r.level] if r.enabled else '已停用' }} · {{ r.hits }} 次命中 · 编辑</summary>{{ rule(r) }}</details></section>{% else %}<p>未找到规则。</p>{% endfor %}
+<div class="pager">{% if page>1 %}<a href="?page={{ page-1 }}&q={{ q|urlencode }}">上一页</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}&q={{ q|urlencode }}">下一页</a>{% endif %}</div>
+{% endblock %}

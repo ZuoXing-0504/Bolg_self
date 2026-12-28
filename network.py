@@ -84,6 +84,8 @@ def submit():
             live = short and not photo and not review_reason(body,settings)
             eid = one("""INSERT INTO entries(member_id,title,content,stamp,state)
                 VALUES(%s,%s,%s,%s,%s) RETURNING id""",uid,title,body,now(),"live" if live else "pending")[0]
+            from guard import bind
+            bind(eid)
             if photo:
                 g.db.execute("INSERT INTO note_photos(entry_id,photo) VALUES(%s,%s)",(eid,photo))
         flash("动态已发布。" if live else "已进入审核队列。")

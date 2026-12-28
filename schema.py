@@ -30,3 +30,7 @@ sa.Table("nickname_rules", metadata,
     sa.CheckConstraint("num_nonnulls(member_id,guest_key)=1"),
     sa.CheckConstraint("mode IN ('normal','hidden','violation')"))
 metadata.tables["alerts"].append_column(sa.Column("sender_id", sa.Integer, sa.ForeignKey("members.id", ondelete="SET NULL")))
+
+from migrations.v420 import metadata as safety_tables
+for table in safety_tables.sorted_tables:
+    table.to_metadata(metadata)

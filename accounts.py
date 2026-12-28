@@ -67,6 +67,13 @@ def update_profile():
             if nickname and not one("SELECT 1 FROM nickname_labels WHERE member_id=%s",uid):
                 g.db.execute("UPDATE members SET name=%s WHERE id=%s",(nickname,uid))
                 g.db.execute("UPDATE comments SET author=%s WHERE member_id=%s",(nickname,uid))
+            from guard import bind
+            bind(uid)
+            g.db.execute("DELETE FROM pending_bios WHERE member_id=%s",(uid,))
+            if g.get("needs_review"):
+                g.db.execute("INSERT INTO pending_bios(member_id,bio) VALUES(%s,%s)",(uid,bio))
+                old = one("SELECT bio FROM profiles WHERE member_id=%s",uid)
+                bio = old[0] if old else ""
             g.db.execute("""INSERT INTO profiles(member_id,bio,avatar) VALUES(%s,%s,%s)
                 ON CONFLICT(member_id) DO UPDATE SET bio=excluded.bio,
                 avatar=coalesce(excluded.avatar,profiles.avatar)""",(uid,bio,image))
@@ -75,7 +82,7 @@ def update_profile():
                     ON CONFLICT(member_id) DO UPDATE SET photo=excluded.photo""",(uid,cover))
             elif request.form.get("remove_cover"):
                 g.db.execute("DELETE FROM profile_covers WHERE member_id=%s",(uid,))
-        flash("资料已更新。")
+        flash("新简介已送审，审核后才会显示。" if g.get("needs_review") else "资料已更新。")
     except IntegrityError:
         flash("昵称已被使用。")
     return redirect("/me")

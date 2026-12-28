@@ -273,6 +273,8 @@ def locate(cid):
 
 
 def review_reason(text, settings):
+    if g.get("needs_review"):
+        return "内容规则送审"
     text = unicodedata.normalize("NFKC", text).casefold()
     if settings["review_all"]:
         return "全量审核"
@@ -344,6 +346,8 @@ def publish():
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""", (pid, root, reply or None,
                 g.member["id"] if g.member else None, author, bool(g.editor), body,
                 now.isoformat(timespec="seconds"), "pending" if reason else "live", reason)).fetchone()[0]
+        from guard import bind
+        bind(cid)
         if not reason:
             notify(cid)
     if reason:

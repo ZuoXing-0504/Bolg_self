@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block main %}<main class="page"><h1>请检查输入</h1><p role="alert">{{ message }}</p>
+{% if request.path=='/register' %}<p>请返回注册页修改昵称。密码和验证码不会在此页显示。</p>
+<a class="back" href="/register">返回注册</a>
+{% else %}
+<form method="post" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% for key in ['action','kind','reply','post'] if key in request.form %}<input type="hidden" name="{{ key }}" value="{{ request.form[key] }}">{% endfor %}
+{% for key,label in [('name','昵称'),('nickname','游客昵称'),('bio','简介'),('title','标题'),('content','正文')] if key in request.form %}
+<label>{{ label }}<textarea name="{{ key }}" rows="{{ 8 if key=='content' else 2 }}">{{ request.form[key] }}</textarea></label>{% endfor %}
+{% for key in ['avatar','background','photo'] if request.files.get(key) %}<label>图片需重新选择<input type="file" name="{{ key }}" required></label>{% endfor %}
+<button {% if warn %}name="confirm_text" value="yes"{% endif %}>{{ '确认提交' if warn else '修改后重新提交' }}</button>
+</form>{% endif %}</main>{% endblock %}

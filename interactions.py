@@ -87,6 +87,9 @@ def manage(kind,key):
                 g.db.execute("UPDATE note_comments SET content=%s,state=%s WHERE id=%s",(body,state,key))
             if reason:
                 flash("修改已进入审核队列。")
+        if action=="edit":
+            from guard import bind
+            bind(key)
     return redirect(dest)
 
 
@@ -108,8 +111,10 @@ def note(eid):
             elif action=="reply":
                 body = field("content",1000)
                 pending = review(g.member["name"]+" "+body)
-                g.db.execute("INSERT INTO note_comments(entry_id,member_id,content,stamp,state) VALUES(%s,%s,%s,%s,%s)",
-                             (eid,uid,body,now(),"pending" if pending else "live"))
+                cid = one("""INSERT INTO note_comments(entry_id,member_id,content,stamp,state)
+                    VALUES(%s,%s,%s,%s,%s) RETURNING id""",eid,uid,body,now(),"pending" if pending else "live")[0]
+                from guard import bind
+                bind(cid)
                 if pending:
                     flash("评论已进入审核队列。")
                 elif uid!=entry["member_id"]:
